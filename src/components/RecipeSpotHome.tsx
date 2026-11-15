@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
+import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import {
-  Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
+  Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 
@@ -10,6 +11,7 @@ type Recipe = {
   id: number; name: string; author: string; category: Exclude<Category,'All'>;
   minutes: number; emoji: string; color: string; description: string;
   servings: number; ingredients: string[]; steps: string[];
+  photoUri?: string;
 };
 
 const CATEGORIES: Category[] = ['All','Baking','Meals','Traditional','Desserts'];
@@ -34,11 +36,15 @@ export default function RecipeSpotHome() {
   const [selected, setSelected] = useState<Recipe | null>(null);
   const [saved, setSaved] = useState<number[]>([]);
   const [step, setStep] = useState<number | null>(null);
+  const [published, setPublished] = useState<Recipe[]>([]);
+  const [publishing, setPublishing] = useState(false);
+  const [publishNotice, setPublishNotice] = useState(false);
+  const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
 
-  const results = useMemo(() => RECIPES.filter(recipe =>
+  const results = useMemo(() => allRecipes.filter(recipe =>
     (category === 'All' || recipe.category === category) &&
     (recipe.name + ' ' + recipe.author + ' ' + recipe.description).toLowerCase().includes(search.trim().toLowerCase())
-  ), [search, category]);
+  ), [search, category, allRecipes]);
 
   const toggleSaved = (id: number) => setSaved(current =>
     current.includes(id) ? current.filter(item => item !== id) : [...current, id]
@@ -46,6 +52,15 @@ export default function RecipeSpotHome() {
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
+  const handlePublish = (recipe: PublishedRecipe) => {
+    setPublished(current => [recipe, ...current]);
+    setPublishing(false);
+    setPublishNotice(true);
+    setCategory('All');
+    setSearch('');
+    setSelected(recipe);
+    setStep(null);
+  };
 
   return (
     <SafeAreaView style={styles.root}>
@@ -62,6 +77,11 @@ export default function RecipeSpotHome() {
         <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
+
+        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" style={styles.publishHomeButton} onPress={() => setPublishing(true)}>
+          <Text style={styles.publishHomeText}>＋ Share your recipe</Text>
+        </Pressable>
+        {publishNotice && <Text style={styles.publishNotice}>Your demo recipe was added! It will disappear if the app reloads.</Text>}
 
         <TextInput value={search} onChangeText={setSearch}
           placeholder="Search malva pudding, spinach..."
@@ -104,7 +124,7 @@ export default function RecipeSpotHome() {
             <View style={styles.card} key={recipe.id}>
               <Pressable onPress={() => openRecipe(recipe)} accessibilityLabel={'Open ' + recipe.name}>
                 <View style={[styles.imagePlaceholder, {backgroundColor:recipe.color}]}>
-                  <Text style={styles.foodEmoji}>{recipe.emoji}</Text>
+                  {recipe.photoUri ? <Image source={{uri: recipe.photoUri}} style={styles.thumbnail} resizeMode="cover" /> : <Text style={styles.foodEmoji}>{recipe.emoji}</Text>}
                 </View>
                 <View style={styles.cardInner}>
                   <Text style={styles.recipeTitle} numberOfLines={2}>{recipe.name}</Text>
@@ -122,6 +142,10 @@ export default function RecipeSpotHome() {
         <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
       </ScrollView>
 
+      <Modal visible={publishing} animationType="slide" onRequestClose={() => setPublishing(false)}>
+        <PublishRecipeForm onClose={() => setPublishing(false)} onPublish={handlePublish} />
+      </Modal>
+
       <Modal visible={selected !== null} animationType="slide" onRequestClose={closeRecipe}>
         {selected && (
           <SafeAreaView style={styles.root}>
@@ -130,7 +154,7 @@ export default function RecipeSpotHome() {
                 <Text style={styles.backText}>‹ Back to recipes</Text>
               </Pressable>
               <View style={[styles.detailHero,{backgroundColor:selected.color}]}>
-                <Text style={styles.detailEmoji}>{selected.emoji}</Text>
+                {selected.photoUri ? <Image source={{uri:selected.photoUri}} style={styles.detailPhoto} resizeMode="cover" /> : <Text style={styles.detailEmoji}>{selected.emoji}</Text>}
               </View>
               <Text style={styles.detailTitle}>{selected.name}</Text>
               <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
@@ -205,6 +229,11 @@ const styles = StyleSheet.create({
   card:{width:'48%',backgroundColor:C.surface,borderRadius:16,borderColor:C.line,borderWidth:1,overflow:'hidden',marginBottom:15},
   imagePlaceholder:{height:128,justifyContent:'center',alignItems:'center'},
   foodEmoji:{fontSize:57},
+  thumbnail:{width:'100%',height:'100%'},
+  detailPhoto:{width:'100%',height:'100%'},
+  publishHomeButton:{backgroundColor:'#875244',paddingVertical:13,paddingHorizontal:16,borderRadius:14,alignItems:'center',marginBottom:21},
+  publishHomeText:{fontWeight:'800',fontSize:14,color:'#FFFFFF'},
+  publishNotice:{fontSize:12,color:'#875244',marginBottom:15,lineHeight:18},
   cardInner:{padding:12,paddingBottom:15},
   recipeTitle:{fontSize:14,color:C.ink,fontWeight:'800',minHeight:36},
   byline:{color:C.muted,fontSize:12,marginTop:5},
