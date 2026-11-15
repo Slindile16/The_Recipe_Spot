@@ -4,6 +4,7 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { keepRecipePhoto } from '../lib/recipePhotoStorage';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
 
@@ -24,7 +25,7 @@ export type PublishedRecipe = {
 
 type Props = {
   onClose: () => void;
-  onPublish: (recipe: PublishedRecipe) => void;
+  onPublish: (recipe: PublishedRecipe) => Promise<void>;
 };
 
 const CATEGORIES: RecipeCategory[] = ['Baking', 'Meals', 'Traditional', 'Desserts'];
@@ -42,16 +43,20 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
   const [ingredients, setIngredients] = useState('');
   const [steps, setSteps] = useState('');
   const [photoUri, setPhotoUri] = useState<string | undefined>();
+  const [pickedAsset, setPickedAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const choosePhoto = async () => {
     try {
       // Keep the picker in this direct button action so it also works on web.
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], allowsEditing: false, quality: 0.8,
+        mediaTypes: ['images'], allowsEditing: false, quality: 0.65,
+        base64: Platform.OS === 'web',
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotoUri(result.assets[0].uri);
+        setPickedAsset(result.assets[0]);
         setError('');
       }
     } catch {
@@ -59,7 +64,8 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     }
   };
 
-  const publish = () => {
+  const publish = async () => {
+    if (saving) return;
     const ingredientLines = parseLines(ingredients);
     const stepLines = parseLines(steps);
     const time = Number(minutes);
@@ -83,15 +89,25 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     }
 
     setError('');
-    onPublish({
+    setSaving(true);
+    try {
+      const persistentPhoto = pickedAsset
+        ? await keepRecipePhoto(pickedAsset)
+        : undefined;
+      await onPublish({
       id: Date.now(),
       name: name.trim(), author: author.trim(), category,
       description: description.trim(), minutes: time,
       servings: count, ingredients: ingredientLines, steps: stepLines,
       emoji: category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲',
       color: '#F1D7C8',
-      ...(photoUri ? { photoUri } : {}),
-    });
+      ...(persistentPhoto ? { photoUri: persistentPhoto } : {}),
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save your recipe. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -121,7 +137,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           )}
         </Pressable>
         {photoUri && (
-          <Pressable onPress={() => setPhotoUri(undefined)} style={styles.removePhoto}>
+          <Pressable onPress={() => { setPhotoUri(undefined); setPickedAsset(null); }} style={styles.removePhoto}>
             <Text style={styles.removePhotoText}>Remove photo</Text>
           </Pressable>
         )}
@@ -180,12 +196,12 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           placeholderTextColor="#95837B" style={[styles.input, styles.large]} />
 
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        <Pressable accessibilityRole="button" onPress={publish} style={styles.publishButton}>
-          <Text style={styles.publishText}>Publish demo recipe →</Text>
+        <Pressable accessibilityRole="button" onPress={publish} disabled={saving} style={[styles.publishButton, saving && styles.buttonDisabled]}>
+          <Text style={styles.publishText}>{saving ? 'Saving recipe…' : 'Save my recipe →'}</Text>
         </Pressable>
         <Text style={styles.footer}>
-          Demo only: recipes appear in this session, but are not stored online or shared with other users yet.
-          Photos are selected from your device and aren't uploaded.
+          Your recipes are saved locally on this device or browser, not uploaded or shared with others.
+          Clearing app or browser data can remove them.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -222,5 +238,6 @@ const styles = StyleSheet.create({
   error: { color: '#AA3434', marginBottom: 15, lineHeight: 20, fontSize: 13 },
   publishButton: { backgroundColor: '#875244', borderRadius: 15, padding: 17, alignItems: 'center' },
   publishText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  buttonDisabled: { opacity: 0.6 },
   footer: { fontSize: 11, color: '#8C7870', lineHeight: 17, marginTop: 15 },
 });
