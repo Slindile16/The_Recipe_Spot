@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import RecipeVersions from './RecipeVersions';
 import {
   Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View,
@@ -134,6 +135,7 @@ export default function RecipeSpotHome() {
               <Text style={styles.detailTitle}>{selected.name}</Text>
               <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
+              <RecipeVersions recipeName={selected.name} />
 
               {step === null ? (
                 <>
