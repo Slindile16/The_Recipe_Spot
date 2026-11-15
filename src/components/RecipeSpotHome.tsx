@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
+import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
 import {
   Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View,
@@ -39,6 +40,18 @@ export default function RecipeSpotHome() {
   const [published, setPublished] = useState<Recipe[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [publishNotice, setPublishNotice] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState('');
+  const [storageVersion, setStorageVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setStorageReady(false);
+    setStorageError('');
+    loadPublishedRecipes()
+      .then(recipes => { if (active) { setPublished(recipes); setStorageReady(true); } })
+      .catch(() => { if (active) setStorageError('Saved recipes could not be loaded. Please retry before publishing.'); });
+    return () => { active = false; };
+  }, [storageVersion]);
   const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
 
   const results = useMemo(() => allRecipes.filter(recipe =>
@@ -52,8 +65,15 @@ export default function RecipeSpotHome() {
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
-  const handlePublish = (recipe: PublishedRecipe) => {
-    setPublished(current => [recipe, ...current]);
+  const handlePublish = async (recipe: PublishedRecipe) => {
+    if (!storageReady) throw new Error('Saved recipes are still loading. Please try again.');
+    const next = [recipe, ...published];
+    try {
+      await savePublishedRecipes(next);
+    } catch {
+      throw new Error('Could not save this recipe on your device. Try a smaller photo or free up storage space.');
+    }
+    setPublished(next);
     setPublishing(false);
     setPublishNotice(true);
     setCategory('All');
@@ -78,10 +98,14 @@ export default function RecipeSpotHome() {
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" style={styles.publishHomeButton} onPress={() => setPublishing(true)}>
-          <Text style={styles.publishHomeText}>＋ Share your recipe</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" disabled={!storageReady} style={[styles.publishHomeButton, !storageReady && styles.disabledButton]} onPress={() => setPublishing(true)}>
+          <Text style={styles.publishHomeText}>{storageReady ? '＋ Share your recipe' : 'Loading saved recipes…'}</Text>
         </Pressable>
-        {publishNotice && <Text style={styles.publishNotice}>Your demo recipe was added! It will disappear if the app reloads.</Text>}
+        {!!storageError && <View style={styles.storageMessage}>
+          <Text style={styles.storageErrorText}>{storageError}</Text>
+          <Pressable onPress={() => setStorageVersion(v => v + 1)}><Text style={styles.retryText}>Retry loading</Text></Pressable>
+        </View>}
+        {publishNotice && <Text style={styles.publishNotice}>Your recipe is saved on this device. It isn't shared online yet.</Text>}
 
         <TextInput value={search} onChangeText={setSearch}
           placeholder="Search malva pudding, spinach..."
@@ -233,6 +257,10 @@ const styles = StyleSheet.create({
   detailPhoto:{width:'100%',height:'100%'},
   publishHomeButton:{backgroundColor:'#875244',paddingVertical:13,paddingHorizontal:16,borderRadius:14,alignItems:'center',marginBottom:21},
   publishHomeText:{fontWeight:'800',fontSize:14,color:'#FFFFFF'},
+  disabledButton:{opacity:0.6},
+  storageMessage:{padding:12,backgroundColor:'#FCEBE7',borderRadius:12,marginBottom:15},
+  storageErrorText:{color:'#9B3434',fontSize:13},
+  retryText:{color:'#875244',fontWeight:'800',fontSize:13,marginTop:9},
   publishNotice:{fontSize:12,color:'#875244',marginBottom:15,lineHeight:18},
   cardInner:{padding:12,paddingBottom:15},
   recipeTitle:{fontSize:14,color:C.ink,fontWeight:'800',minHeight:36},
