@@ -1,0 +1,234 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
+  StyleSheet, Text, TextInput, View,
+} from 'react-native';
+
+type Category = 'All' | 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
+type Recipe = {
+  id: number; name: string; author: string; category: Exclude<Category,'All'>;
+  minutes: number; emoji: string; color: string; description: string;
+  servings: number; ingredients: string[]; steps: string[];
+};
+
+const CATEGORIES: Category[] = ['All','Baking','Meals','Traditional','Desserts'];
+const RECIPES: Recipe[] = [
+  {id:1,name:'Classic Malva Pudding',author:'Gogo Mary',category:'Desserts',minutes:60,emoji:'🍮',color:'#F1D6B9',description:'A comforting South African dessert with a warm, sweet sauce.',servings:6,
+    ingredients:['1 cup cake flour','1 egg','½ cup sugar','1 tbsp apricot jam','1 tsp bicarbonate of soda','1 cup milk','Sauce ingredients (follow a tested recipe)'],
+    steps:['Preheat your oven and prepare a baking dish.','Mix the batter ingredients according to a trusted, tested malva pudding recipe.','Bake until cooked through.','Prepare the sauce using the original recipe and pour it over the warm pudding.']},
+  {id:2,name:'Creamy Spinach',author:'Lebo',category:'Meals',minutes:25,emoji:'🥬',color:'#D7E9D0',description:'A creamy side dish for everyday family meals.',servings:4,
+    ingredients:['Fresh spinach','Onion','Butter or oil','Milk or cream','Seasoning to taste'],
+    steps:['Wash the spinach thoroughly.','Soften chopped onion in a pan.','Add spinach and cook until wilted.','Add your chosen creamy sauce and simmer until heated through.']},
+  {id:3,name:'Homemade Amagwinya',author:'Mama Z',category:'Traditional',minutes:90,emoji:'🥯',color:'#F3DEC4',description:'Golden, fluffy vetkoek, perfect with your favourite filling.',servings:8,
+    ingredients:['Wheat flour','Yeast','Water','Salt','Sugar','Oil for frying'],
+    steps:['Prepare and knead the dough using a tested vetkoek recipe.','Allow the dough to rise until ready.','Portion the dough evenly.','Fry carefully in hot oil until golden and cooked inside.']},
+  {id:4,name:'Peppermint Crisp Tart',author:'Thando',category:'Baking',minutes:30,emoji:'🍰',color:'#E9DEEC',description:'A South African no-bake favourite for sharing.',servings:8,
+    ingredients:['Tennis biscuits','Caramel treat','Cream','Peppermint Crisp chocolate'],
+    steps:['Prepare the filling using a tested tart recipe.','Layer the biscuits and filling in a dish.','Add crushed chocolate on top.','Refrigerate until set before serving.']},
+];
+
+export default function RecipeSpotHome() {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<Category>('All');
+  const [selected, setSelected] = useState<Recipe | null>(null);
+  const [saved, setSaved] = useState<number[]>([]);
+  const [step, setStep] = useState<number | null>(null);
+
+  const results = useMemo(() => RECIPES.filter(recipe =>
+    (category === 'All' || recipe.category === category) &&
+    (recipe.name + ' ' + recipe.author + ' ' + recipe.description).toLowerCase().includes(search.trim().toLowerCase())
+  ), [search, category]);
+
+  const toggleSaved = (id: number) => setSaved(current =>
+    current.includes(id) ? current.filter(item => item !== id) : [...current, id]
+  );
+
+  const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
+  const closeRecipe = () => { setSelected(null); setStep(null); };
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.brand}>The Recipe Spot</Text>
+            <Text style={styles.tagline}>One Dish. Endless Possibilities.</Text>
+          </View>
+          <Text style={styles.headerEmoji}>👩🏽‍🍳</Text>
+        </View>
+
+        <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
+        <Text style={styles.hero}>What are we cooking today?</Text>
+        <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
+
+        <TextInput value={search} onChangeText={setSearch}
+          placeholder="Search malva pudding, spinach..."
+          placeholderTextColor="#95837B" style={styles.search}
+          accessibilityLabel="Search recipes" />
+
+        <Text style={styles.section}>Explore categories</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {CATEGORIES.map(item => (
+            <Pressable key={item} onPress={() => setCategory(item)}
+              style={[styles.chip, category === item && styles.chipSelected]}>
+              <Text style={[styles.chipText, category === item && styles.chipTextSelected]}>{item}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.aiCard}>
+          <Text style={styles.aiTitle}>✨ Your kitchen companion</Text>
+          <Text style={styles.aiDescription}>Missing an ingredient? Our recipe-aware AI cooking assistant is coming later.</Text>
+          <Text style={styles.aiLabel}>COMING SOON</Text>
+        </View>
+
+        <View style={styles.sectionRow}>
+          <Text style={styles.section}>Discover recipes</Text>
+          <Text style={styles.count}>{results.length} recipes</Text>
+        </View>
+
+        {results.length === 0 && (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No recipes found</Text>
+            <Text style={styles.muted}>Try another dish or category.</Text>
+            <Pressable onPress={() => { setSearch(''); setCategory('All'); }}>
+              <Text style={styles.reset}>Clear search</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <View style={styles.grid}>
+          {results.map(recipe => (
+            <View style={styles.card} key={recipe.id}>
+              <Pressable onPress={() => openRecipe(recipe)} accessibilityLabel={'Open ' + recipe.name}>
+                <View style={[styles.imagePlaceholder, {backgroundColor:recipe.color}]}>
+                  <Text style={styles.foodEmoji}>{recipe.emoji}</Text>
+                </View>
+                <View style={styles.cardInner}>
+                  <Text style={styles.recipeTitle} numberOfLines={2}>{recipe.name}</Text>
+                  <Text style={styles.byline}>by {recipe.author}</Text>
+                  <Text style={styles.time}>⏱ {recipe.minutes} min</Text>
+                </View>
+              </Pressable>
+              <Pressable onPress={() => toggleSaved(recipe.id)} style={styles.heart}
+                accessibilityLabel={saved.includes(recipe.id) ? 'Unsave recipe' : 'Save recipe'}>
+                <Text style={styles.heartText}>{saved.includes(recipe.id) ? '♥' : '♡'}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
+      </ScrollView>
+
+      <Modal visible={selected !== null} animationType="slide" onRequestClose={closeRecipe}>
+        {selected && (
+          <SafeAreaView style={styles.root}>
+            <ScrollView contentContainerStyle={styles.page}>
+              <Pressable onPress={closeRecipe} style={styles.backButton}>
+                <Text style={styles.backText}>‹ Back to recipes</Text>
+              </Pressable>
+              <View style={[styles.detailHero,{backgroundColor:selected.color}]}>
+                <Text style={styles.detailEmoji}>{selected.emoji}</Text>
+              </View>
+              <Text style={styles.detailTitle}>{selected.name}</Text>
+              <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
+              <Text style={styles.detailDescription}>{selected.description}</Text>
+
+              {step === null ? (
+                <>
+                  <Text style={styles.section}>Ingredients</Text>
+                  {selected.ingredients.map((ingredient, index) => (
+                    <View style={styles.ingredientRow} key={index}><Text style={styles.bullet}>•</Text><Text style={styles.ingredient}>{ingredient}</Text></View>
+                  ))}
+                  <Text style={styles.section}>Method</Text>
+                  {selected.steps.map((instruction, index) => (
+                    <View style={styles.stepRow} key={index}>
+                      <Text style={styles.stepNumber}>{index+1}</Text><Text style={styles.ingredient}>{instruction}</Text>
+                    </View>
+                  ))}
+                  <Pressable style={styles.primaryButton} onPress={() => setStep(0)}>
+                    <Text style={styles.primaryText}>Cook With Me →</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <View style={styles.cookCard}>
+                  <Text style={styles.eyebrow}>COOK WITH ME · STEP {step+1} OF {selected.steps.length}</Text>
+                  <Text style={styles.cookInstruction}>{selected.steps[step]}</Text>
+                  <View style={styles.stepButtons}>
+                    <Pressable onPress={() => setStep(Math.max(0,step-1))} style={styles.secondaryButton}>
+                      <Text style={styles.secondaryText}>Previous</Text>
+                    </Pressable>
+                    <Pressable onPress={() => step === selected.steps.length-1 ? setStep(null) : setStep(step+1)}
+                      style={styles.primaryButton}>
+                      <Text style={styles.primaryText}>{step === selected.steps.length-1 ? 'Finish' : 'Next →'}</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.disclaimer}>Prototype instructions only. Use a fully tested recipe before cooking.</Text>
+                </View>
+              )}
+            </ScrollView>
+          </SafeAreaView>
+        )}
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const C = {background:'#FFF9F5',ink:'#372A25',accent:'#875244',muted:'#8C7870',line:'#EDE1DA',surface:'#FFFFFF'};
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:C.background},
+  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:65},
+  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:32},
+  brand:{fontSize:23,fontWeight:'800',color:C.accent},
+  tagline:{fontSize:11,color:C.muted,marginTop:3},
+  headerEmoji:{fontSize:32},
+  eyebrow:{color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1.1,marginBottom:9},
+  hero:{fontSize:31,fontWeight:'800',lineHeight:37,color:C.ink,marginBottom:9},
+  muted:{color:C.muted,fontSize:14,lineHeight:21,marginBottom:22},
+  search:{backgroundColor:C.surface,borderColor:C.line,borderWidth:1,borderRadius:15,padding:16,fontSize:14,color:C.ink,marginBottom:26},
+  section:{fontSize:19,fontWeight:'800',color:C.ink,marginBottom:14},
+  chips:{gap:8,paddingBottom:2,marginBottom:27},
+  chip:{backgroundColor:'#F1E7E0',paddingVertical:10,paddingHorizontal:17,borderRadius:30},
+  chipSelected:{backgroundColor:C.accent},
+  chipText:{color:'#765D51',fontWeight:'600',fontSize:13},
+  chipTextSelected:{color:'white'},
+  aiCard:{padding:20,borderRadius:18,backgroundColor:'#F5E6DE',marginBottom:30},
+  aiTitle:{fontSize:17,fontWeight:'800',color:'#774739',marginBottom:8},
+  aiDescription:{color:'#80675D',lineHeight:20,fontSize:13},
+  aiLabel:{marginTop:12,color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1},
+  sectionRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between'},
+  count:{color:C.muted,fontSize:12},
+  grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
+  card:{width:'48%',backgroundColor:C.surface,borderRadius:16,borderColor:C.line,borderWidth:1,overflow:'hidden',marginBottom:15},
+  imagePlaceholder:{height:128,justifyContent:'center',alignItems:'center'},
+  foodEmoji:{fontSize:57},
+  cardInner:{padding:12,paddingBottom:15},
+  recipeTitle:{fontSize:14,color:C.ink,fontWeight:'800',minHeight:36},
+  byline:{color:C.muted,fontSize:12,marginTop:5},
+  time:{color:C.accent,fontSize:11,fontWeight:'700',marginTop:11},
+  heart:{position:'absolute',right:8,top:8,backgroundColor:'rgba(255,255,255,.92)',borderRadius:50,width:34,height:34,alignItems:'center',justifyContent:'center'},
+  heartText:{fontSize:23,color:C.accent},
+  empty:{padding:24,backgroundColor:C.surface,borderRadius:14,alignItems:'center',marginBottom:20},
+  emptyTitle:{fontWeight:'700',fontSize:17,color:C.ink},
+  reset:{color:C.accent,fontWeight:'800'},
+  disclaimer:{marginTop:16,color:C.muted,fontSize:11,lineHeight:16},
+  backButton:{marginBottom:18},
+  backText:{color:C.accent,fontSize:15,fontWeight:'700'},
+  detailHero:{height:220,borderRadius:20,alignItems:'center',justifyContent:'center',marginBottom:20},
+  detailEmoji:{fontSize:96},
+  detailTitle:{fontWeight:'800',fontSize:28,color:C.ink},
+  detailDescription:{color:C.ink,fontSize:14,lineHeight:22,marginTop:15,marginBottom:24},
+  ingredientRow:{flexDirection:'row',gap:12,marginBottom:13},
+  bullet:{color:C.accent,fontWeight:'800',fontSize:20},
+  ingredient:{flex:1,fontSize:14,color:C.ink,lineHeight:22},
+  stepRow:{flexDirection:'row',gap:12,marginBottom:16},
+  stepNumber:{backgroundColor:'#EADBD3',width:29,height:29,borderRadius:15,textAlign:'center',textAlignVertical:'center',color:C.accent,fontWeight:'800'},
+  primaryButton:{backgroundColor:C.accent,paddingHorizontal:20,paddingVertical:15,borderRadius:14,alignItems:'center',justifyContent:'center',marginTop:15},
+  primaryText:{color:'#FFF',fontWeight:'800',fontSize:14},
+  cookCard:{backgroundColor:C.surface,padding:20,borderRadius:17,borderColor:C.line,borderWidth:1},
+  cookInstruction:{color:C.ink,fontSize:19,lineHeight:28,fontWeight:'600',marginVertical:16},
+  stepButtons:{flexDirection:'row',alignItems:'center',gap:12},
+  secondaryButton:{backgroundColor:'#F0E6DF',paddingHorizontal:18,paddingVertical:15,borderRadius:14,marginTop:15},
+  secondaryText:{color:C.accent,fontWeight:'800'},
+});
