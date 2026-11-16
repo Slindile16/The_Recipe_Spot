@@ -53,7 +53,8 @@ async function uploadRecipePhoto(userId: string, asset: ImagePickerAsset): Promi
   if (!supabase) throw new Error('Please connect Supabase first.');
   const mime = asset.mimeType ?? '';
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-  const type = allowed.includes(mime) ? mime : 'image/jpeg';
+  if (mime && !allowed.includes(mime)) throw new Error('For online sharing, please choose a JPG, PNG or WebP photo.');
+  const type = mime || 'image/jpeg';
   const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
   const path = userId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.' + ext;
   let file: ArrayBuffer | Blob;
@@ -67,7 +68,8 @@ async function uploadRecipePhoto(userId: string, asset: ImagePickerAsset): Promi
     if (!asset.base64) throw new Error('Please select that photo again.');
     file = decode(asset.base64);
   }
-  if (file.byteLength > 26214400 || (file instanceof Blob && file.size > 26214400)) {
+  const photoSize = file instanceof ArrayBuffer ? file.byteLength : file.size;
+  if (photoSize > 26214400) {
     throw new Error('Online recipe photos must be under 25 MB. Please choose a smaller image.');
   }
   const { error } = await supabase.storage.from('recipe-photos').upload(
