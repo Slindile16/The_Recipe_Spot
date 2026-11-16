@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import FullPhotoViewer from './FullPhotoViewer';
+import RecipePhoto from './RecipePhoto';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
 
@@ -139,7 +140,7 @@ export default function PublishRecipeForm({ onClose, onPublish, existingRecipe, 
         {photoUri ? (
           <View>
             <Pressable accessibilityRole="button" accessibilityLabel="View selected photo full screen" onPress={() => setPhotoPreviewOpen(true)} style={styles.photoChooser}>
-              <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
+              <RecipePhoto uri={photoUri} style={styles.photo} resizeMode="cover" />
             </Pressable>
             <Text style={styles.photoHint}>Tap the picture to see it full size.</Text>
             <Pressable accessibilityRole="button" onPress={choosePhoto} style={styles.replacePhoto}>
@@ -218,7 +219,7 @@ export default function PublishRecipeForm({ onClose, onPublish, existingRecipe, 
           <Text style={styles.publishText}>{saving ? (editing ? 'Saving changes…' : 'Publishing recipe…') : (editing ? 'Save changes →' : 'Publish to community →')}</Text>
         </Pressable>
         <Text style={styles.footer}>
-          {editing ? 'Your changes update this same community recipe. Keep the current photo, replace it, or remove it.' : 'New recipes are published to the community under your signed-in account.'} Online photos have a 25 MB storage limit.
+          {editing ? 'Your changes update this recipe without creating a duplicate. Keep the current photo, replace it, or remove it.' : 'New recipes are published to the community under your signed-in account.'}
         </Text>
       </ScrollView>
       <FullPhotoViewer uri={photoPreviewOpen ? photoUri ?? null : null} onClose={() => setPhotoPreviewOpen(false)} />
