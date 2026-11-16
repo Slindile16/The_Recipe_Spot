@@ -128,7 +128,7 @@ export default function PublishRecipeForm({ onClose, onPublish, existingRecipe, 
     >
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
         <Pressable onPress={onClose} accessibilityRole="button" style={styles.back}>
-          <Text style={styles.backText}>‹ Back to recipes</Text>
+          <Text style={styles.backText}>{editing ? '‹ Back to my profile' : '‹ Back to recipes'}</Text>
         </Pressable>
         <Text style={styles.eyebrow}>SHARE YOUR KITCHEN STORY</Text>
         <Text style={styles.title}>{editing ? 'Edit your recipe' : 'Publish a recipe'}</Text>
