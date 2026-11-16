@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PublishedRecipe } from './PublishRecipeForm';
+import RecipePhoto from './RecipePhoto';
 
 type Props = {
   recipes: PublishedRecipe[];
@@ -8,10 +9,11 @@ type Props = {
   savedIds: number[];
   onOpen: (recipe: PublishedRecipe) => void;
   onUnsave: (id: number) => void;
+  onViewPhoto: (uri: string) => void;
   onClose: () => void;
 };
 
-export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUnsave, onClose }: Props) {
+export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUnsave, onViewPhoto, onClose }: Props) {
   const [section, setSection] = useState<'saved' | 'mine'>('saved');
   const savedRecipes = recipes.filter(recipe => savedIds.includes(recipe.id));
   const current = section === 'saved' ? savedRecipes : myRecipes;
@@ -43,18 +45,24 @@ export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUns
           </View>
         ) : current.map(recipe => (
           <View style={styles.recipeRow} key={recipe.id}>
-            <Pressable onPress={() => onOpen(recipe)} accessibilityRole="button" style={styles.recipeLink}>
-              <View style={[styles.thumb, {backgroundColor: recipe.color}]}>
-                {recipe.photoUri
-                  ? <Image source={{uri:recipe.photoUri}} style={styles.photo} />
-                  : <Text style={styles.thumbEmoji}>{recipe.emoji}</Text>}
-              </View>
-              <View style={styles.recipeInfo}>
+            <View style={styles.recipeLink}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={recipe.photoUri ? 'View full photo of ' + recipe.name : 'Open ' + recipe.name}
+                onPress={() => recipe.photoUri ? onViewPhoto(recipe.photoUri) : onOpen(recipe)}
+              >
+                <View style={[styles.thumb, {backgroundColor: recipe.color}]}>
+                  {recipe.photoUri
+                    ? <RecipePhoto uri={recipe.photoUri} style={styles.photo} />
+                    : <Text style={styles.thumbEmoji}>{recipe.emoji}</Text>}
+                </View>
+              </Pressable>
+              <Pressable onPress={() => onOpen(recipe)} accessibilityRole="button" style={styles.recipeInfo}>
                 <Text style={styles.recipeName} numberOfLines={2}>{recipe.name}</Text>
                 <Text style={styles.author}>by {recipe.author}</Text>
                 <Text style={styles.time}>⏱ {recipe.minutes} min</Text>
-              </View>
-            </Pressable>
+              </Pressable>
+            </View>
             {section === 'saved' && (
               <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + recipe.name + ' from saved recipes'} onPress={() => onUnsave(recipe.id)} style={styles.remove}>
                 <Text style={styles.removeText}>♥</Text>
