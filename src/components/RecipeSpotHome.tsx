@@ -135,6 +135,17 @@ export default function RecipeSpotHome() {
     setStep(null);
   };
 
+  // Use a dedicated screen instead of a nested Modal: web previews can fail to
+  // display a React Native Modal even while its trigger receives the tap.
+  if (accountOpen) {
+    return (
+      <AccountScreen
+        onClose={() => setAccountOpen(false)}
+        onAvatarChanged={setHeaderAvatar}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="dark-content" />
@@ -239,10 +250,6 @@ export default function RecipeSpotHome() {
         </View>
         <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
       </ScrollView>
-
-      <Modal visible={accountOpen} animationType="slide" onRequestClose={() => setAccountOpen(false)}>
-        <AccountScreen onClose={() => setAccountOpen(false)} onAvatarChanged={setHeaderAvatar} />
-      </Modal>
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
