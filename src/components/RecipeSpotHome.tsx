@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
 import MyCookbook from './MyCookbook';
 import AccountScreen from './AccountScreen';
+import { supabase, readProfile } from '../lib/supabase';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
@@ -46,6 +47,7 @@ export default function RecipeSpotHome() {
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [headerAvatar, setHeaderAvatar] = useState<string | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const bookmarkSaving = useRef(false);
   const [bookmarkError, setBookmarkError] = useState('');
@@ -70,6 +72,28 @@ export default function RecipeSpotHome() {
       });
     return () => { active = false; };
   }, [storageVersion]);
+  useEffect(() => {
+    if (!supabase) return;
+    let live = true;
+    const refreshAvatar = async (userId?: string) => {
+      if (!userId) { if (live) setHeaderAvatar(null); return; }
+      try {
+        const profile = await readProfile(userId);
+        if (!live) return;
+        if (!profile?.avatar_path) { setHeaderAvatar(null); return; }
+        const { data } = supabase.storage.from('avatars').getPublicUrl(profile.avatar_path);
+        setHeaderAvatar(data.publicUrl);
+      } catch {
+        if (live) setHeaderAvatar(null);
+      }
+    };
+    void supabase.auth.getSession().then(({data}) => refreshAvatar(data.session?.user.id));
+    const {data: {subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+      void refreshAvatar(session?.user.id);
+    });
+    return () => { live = false; subscription.unsubscribe(); };
+  }, []);
+
   const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
 
   const results = useMemo(() => allRecipes.filter(recipe =>
@@ -116,21 +140,25 @@ export default function RecipeSpotHome() {
       <StatusBar barStyle="dark-content" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
         <View style={styles.header}>
-          <View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open my profile"
+            onPress={() => setAccountOpen(true)}
+            style={styles.avatarShortcut}
+          >
+            {headerAvatar
+              ? <Image source={{uri: headerAvatar}} style={styles.avatarImage} />
+              : <Text style={styles.avatarFallback}>👤</Text>}
+          </Pressable>
+          <View style={styles.brandArea}>
             <Text style={styles.brand}>The Recipe Spot</Text>
             <Text style={styles.tagline}>One Dish. Endless Possibilities.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open account and profile" onPress={() => setAccountOpen(true)} style={styles.profileShortcut}>
-            <Text style={styles.headerEmoji}>👩🏽‍🍳</Text>
-          </Pressable>
         </View>
 
         <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
-        <Pressable accessibilityRole="button" onPress={() => setAccountOpen(true)} style={styles.accountShortcut}>
-          <Text style={styles.accountShortcutText}>👤 My profile · Sign up / Log in</Text>
-        </Pressable>
 
         <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" disabled={!storageReady} style={[styles.publishHomeButton, !storageReady && styles.disabledButton]} onPress={() => setPublishing(true)}>
           <Text style={styles.publishHomeText}>{storageReady ? '＋ Share your recipe' : 'Loading saved recipes…'}</Text>
@@ -213,7 +241,7 @@ export default function RecipeSpotHome() {
       </ScrollView>
 
       <Modal visible={accountOpen} animationType="slide" onRequestClose={() => setAccountOpen(false)}>
-        <AccountScreen onClose={() => setAccountOpen(false)} />
+        <AccountScreen onClose={() => setAccountOpen(false)} onAvatarChanged={setHeaderAvatar} />
       </Modal>
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
@@ -302,13 +330,13 @@ const C = {background:'#FFF9F5',ink:'#372A25',accent:'#875244',muted:'#8C7870',l
 const styles = StyleSheet.create({
   root:{flex:1,backgroundColor:C.background},
   page:{paddingHorizontal:20,paddingTop:18,paddingBottom:65},
-  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:32},
+  header:{flexDirection:'row',alignItems:'center',gap:13,marginBottom:32},
+  brandArea:{flex:1},
   brand:{fontSize:23,fontWeight:'800',color:C.accent},
   tagline:{fontSize:11,color:C.muted,marginTop:3},
-  headerEmoji:{fontSize:32},
-  profileShortcut:{padding:5},
-  accountShortcut:{alignSelf:'flex-start',backgroundColor:'#F1E7E0',borderRadius:20,paddingVertical:10,paddingHorizontal:14,marginBottom:20},
-  accountShortcutText:{color:'#875244',fontWeight:'800',fontSize:12},
+  avatarShortcut:{width:52,height:52,borderRadius:26,overflow:'hidden',backgroundColor:'#F1E7E0',borderColor:'#875244',borderWidth:2,alignItems:'center',justifyContent:'center'},
+  avatarImage:{width:'100%',height:'100%'},
+  avatarFallback:{fontSize:26,color:'#875244'},
   eyebrow:{color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1.1,marginBottom:9},
   hero:{fontSize:31,fontWeight:'800',lineHeight:37,color:C.ink,marginBottom:9},
   muted:{color:C.muted,fontSize:14,lineHeight:21,marginBottom:22},
