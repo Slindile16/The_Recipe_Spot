@@ -4,6 +4,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
+import { loadMyCommunityRecipes, type CommunityRecipe } from '../lib/communityRecipes';
+import { loadPublishedRecipes } from '../lib/recipeStorage';
+import type { PublishedRecipe } from './PublishRecipeForm';
+import RecipePhoto from './RecipePhoto';
+import FullPhotoViewer from './FullPhotoViewer';
 
 type Props = { onClose: () => void; onAvatarChanged?: (url: string | null) => void };
 type Mode = 'login' | 'register';
@@ -21,6 +26,11 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [myRecipes, setMyRecipes] = useState<CommunityRecipe[]>([]);
+  const [localRecipes, setLocalRecipes] = useState<PublishedRecipe[]>([]);
+  const [recipesError, setRecipesError] = useState('');
+  const [expandedRecipe, setExpandedRecipe] = useState<number | null>(null);
+  const [viewingRecipePhoto, setViewingRecipePhoto] = useState<string | null>(null);
 
   const loadProfile = useCallback(async (id: string) => {
     if (!supabase) return;
@@ -59,8 +69,29 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
 
   useEffect(() => {
     if (user) void loadProfile(user.id);
-    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); }
+    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); setMyRecipes([]); }
   }, [user?.id, loadProfile]);
+
+  useEffect(() => {
+    let active = true;
+    loadPublishedRecipes().then(items => {
+      if (active) setLocalRecipes(items);
+    }).catch(() => {
+      if (active) setRecipesError('Your earlier locally saved recipes could not be loaded on this device.');
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    loadMyCommunityRecipes(user.id).then(items => {
+      if (active) { setMyRecipes(items); setRecipesError(''); }
+    }).catch(() => {
+      if (active) setRecipesError('Your online recipes could not be loaded right now.');
+    });
+    return () => { active = false; };
+  }, [user?.id]);
 
   const submit = async () => {
     if (!supabase || busy) return;
@@ -214,12 +245,47 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               <TextInput accessibilityLabel="Profile bio" value={bio} onChangeText={setBio} style={[styles.input, styles.bio]} multiline placeholder="What do you love cooking or baking?" placeholderTextColor="#95837B" />
               <Text style={styles.email}>Email: {user.email}</Text>
               <Pressable onPress={saveProfile} disabled={busy} style={[styles.primary, busy && styles.disabled]}><Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save profile'}</Text></Pressable>
+              <Text style={styles.recipesTitle}>My Recipes · {myRecipes.length}</Text>
+              <Text style={styles.recipesDescription}>Recipes you've shared online appear here and can be discovered by other cooks.</Text>
+              {!!recipesError && <Text style={styles.error}>{recipesError}</Text>}
+              {myRecipes.length === 0 && <Text style={styles.emptyRecipes}>No community recipes yet. Share your first one from the home screen! 🍲</Text>}
+              {myRecipes.map(recipe => (
+                <View key={recipe.id} style={styles.recipeCard}>
+                  <Pressable accessibilityRole="button" onPress={() => recipe.photoUri && setViewingRecipePhoto(recipe.photoUri)} style={styles.recipePhotoBox}>
+                    {recipe.photoUri
+                      ? <RecipePhoto uri={recipe.photoUri} style={styles.recipePhoto} />
+                      : <Text style={styles.recipeEmoji}>{recipe.emoji}</Text>}
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => setExpandedRecipe(old => old === recipe.id ? null : recipe.id)} style={styles.recipeBody}>
+                    <Text style={styles.recipeTitle}>{recipe.name}</Text>
+                    <Text style={styles.recipeMeta}>{recipe.category} · {recipe.minutes} min · {recipe.servings} servings</Text>
+                    <Text style={styles.recipeAction}>{expandedRecipe === recipe.id ? 'Hide details ▴' : 'View recipe ▾'}</Text>
+                  </Pressable>
+                  {expandedRecipe === recipe.id && (
+                    <View style={styles.recipeExpanded}>
+                      <Text style={styles.recipeDescription}>{recipe.description}</Text>
+                      <Text style={styles.recipeHeading}>Ingredients</Text>
+                      {recipe.ingredients.map((ingredient, index) => <Text key={index} style={styles.recipeLine}>• {ingredient}</Text>)}
+                      <Text style={styles.recipeHeading}>Method</Text>
+                      {recipe.steps.map((instruction, index) => <Text key={index} style={styles.recipeLine}>{index + 1}. {instruction}</Text>)}
+                    </View>
+                  )}
+                </View>
+              ))}
+              {localRecipes.length > 0 && (
+                <View style={styles.localSection}>
+                  <Text style={styles.recipesTitle}>Earlier test recipes · {localRecipes.length}</Text>
+                  <Text style={styles.recipesDescription}>These were saved only on this device before online publishing was enabled. They have not been added to your public profile automatically.</Text>
+                  {localRecipes.map(recipe => <Text key={recipe.id} style={styles.localRecipe}>• {recipe.name}</Text>)}
+                </View>
+              )}
               <Pressable onPress={signOut} disabled={busy} style={styles.secondary}><Text style={styles.secondaryText}>Log out</Text></Pressable>
             </>
           )}
-          <Text style={styles.help}>Profile photos and account details will be hosted by your Recipe Spot Supabase project after setup. Recipes and My Cookbook remain local for now.</Text>
+          <Text style={styles.help}>Online recipes and profile details are stored in your Recipe Spot account. Earlier test recipes and bookmarks remain on this device.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
+      <FullPhotoViewer uri={viewingRecipePhoto} onClose={() => setViewingRecipePhoto(null)} />
     </SafeAreaView>
   );
 }
@@ -256,5 +322,23 @@ const styles = StyleSheet.create({
   avatarBox: { width: 122, height: 122, borderRadius: 61, alignSelf: 'center', marginTop: 5, overflow: 'hidden', backgroundColor: '#F1E7E0', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#875244' },
   avatar: { width: '100%', height: '100%' },
   placeholderAvatar: { fontSize: 49 },
+  recipesTitle: { fontSize: 20, fontWeight: '800', color: '#372A25', marginTop: 28, marginBottom: 8 },
+  recipesDescription: { fontSize: 12, color: '#8C7870', lineHeight: 19, marginBottom: 16 },
+  emptyRecipes: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, color: '#8C7870', fontSize: 13, lineHeight: 20 },
+  recipeCard: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#FFFFFF', borderColor: '#EDE1DA', borderWidth: 1, borderRadius: 14, padding: 10, marginBottom: 12 },
+  recipePhotoBox: { width: 86, height: 86, borderRadius: 10, backgroundColor: '#F1E7E0', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  recipePhoto: { width: '100%', height: '100%' },
+  recipeEmoji: { fontSize: 38 },
+  recipeBody: { flex: 1, padding: 12, justifyContent: 'center' },
+  recipeTitle: { fontSize: 15, fontWeight: '800', color: '#372A25' },
+  recipeMeta: { fontSize: 12, color: '#8C7870', marginTop: 5 },
+  recipeAction: { fontSize: 12, color: '#875244', fontWeight: '800', marginTop: 8 },
+  recipeExpanded: { width: '100%', padding: 12, borderTopWidth: 1, borderColor: '#EDE1DA', marginTop: 10 },
+  recipeDescription: { color: '#372A25', fontSize: 13, lineHeight: 19 },
+  recipeHeading: { color: '#875244', fontSize: 14, fontWeight: '800', marginTop: 12, marginBottom: 7 },
+  recipeLine: { color: '#372A25', fontSize: 13, lineHeight: 21, marginBottom: 5 },
+  localSection: { marginTop: 15, borderTopWidth: 1, borderColor: '#EDE1DA', paddingTop: 8 },
+  localRecipe: { fontSize: 13, color: '#765D51', marginBottom: 7 },
+
   avatarHelp: { color: '#875244', textAlign: 'center', fontSize: 12, marginTop: 9, marginBottom: 26 },
 });
