@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ExpoLinking from 'expo-linking';
 import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
@@ -13,7 +14,7 @@ import FullPhotoViewer from './FullPhotoViewer';
 
 type Props = { onClose: () => void; onAvatarChanged?: (url: string | null) => void };
 type Mode = 'login' | 'register';
-type RecoveryStep = 'none' | 'email' | 'code' | 'password';
+type RecoveryStep = 'none' | 'email' | 'waiting' | 'password';
 
 export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [user, setUser] = useState<User | null>(null);
@@ -24,7 +25,6 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [password, setPassword] = useState('');
   const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>('none');
   const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [recoveryConfirm, setRecoveryConfirm] = useState('');
   const [bio, setBio] = useState('');
@@ -40,6 +40,50 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [viewingRecipePhoto, setViewingRecipePhoto] = useState<string | null>(null);
   const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
   const [editingLocalRecipe, setEditingLocalRecipe] = useState<PublishedRecipe | null>(null);
+
+  // Supabase's default recovery email sends a LINK (not a six-digit code).
+  // When the user follows it, Supabase returns a short-lived recovery session
+  // in the redirect URL. The session is required before changing a password.
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const useRecoveryLink = async (url: string | null) => {
+      if (!active || !url) return;
+      const query = url.split('?')[1]?.split('#')[0] ?? '';
+      const hash = url.split('#')[1] ?? '';
+      const values = new URLSearchParams(query);
+      const tokens = new URLSearchParams(hash);
+      const type = tokens.get('type') ?? values.get('type');
+      if (type !== 'recovery') return;
+      const access_token = tokens.get('access_token') ?? values.get('access_token');
+      const refresh_token = tokens.get('refresh_token') ?? values.get('refresh_token');
+      if (!access_token || !refresh_token) {
+        setError('Recovery link is incomplete. Please request a new email.');
+        return;
+      }
+      try {
+        const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
+        if (sessionError) throw sessionError;
+        if (!active) return;
+        setRecoveryStep('password');
+        setError('');
+        setMessage('Your email is verified. Choose a new password.');
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          // Keep sensitive tokens out of the browser address bar/history.
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      } catch {
+        if (active) setError('This recovery link is invalid or expired. Please request a new one.');
+      }
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      void useRecoveryLink(window.location.href);
+    } else {
+      void Linking.getInitialURL().then(useRecoveryLink);
+    }
+    const subscription = Linking.addEventListener('url', event => { void useRecoveryLink(event.url); });
+    return () => { active = false; subscription.remove(); };
+  }, []);
 
   const loadProfile = useCallback(async (id: string) => {
     if (!supabase) return;
@@ -151,41 +195,16 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
     }
     setBusy(true);
     try {
-      const { error: requestError } = await supabase.auth.resetPasswordForEmail(normalized);
+      const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.origin + '/profile'
+        : ExpoLinking.createURL('profile');
+      const { error: requestError } = await supabase.auth.resetPasswordForEmail(normalized, { redirectTo });
       if (requestError) throw requestError;
       setRecoveryEmail(normalized);
-      setRecoveryCode('');
-      setRecoveryStep('code');
-      setMessage('If this email has an account, a recovery code will arrive shortly. Check your inbox and spam folder.');
+      setRecoveryStep('waiting');
+      setMessage('If this email has an account, a password reset link will arrive. Open that link on this device and return to The Recipe Spot.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not request a reset. Please try again later.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmRecoveryCode = async () => {
-    if (!supabase || busy) return;
-    setError('');
-    setMessage('');
-    if (!/^\d{6}$/.test(recoveryCode.trim())) {
-      setError('Enter the six-digit code from your email.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: recoveryEmail,
-        token: recoveryCode.trim(),
-        type: 'recovery',
-      });
-      if (verifyError) throw verifyError;
-      if (!data.session) throw new Error('Could not verify the code. Request a new one.');
-      setRecoveryCode('');
-      setRecoveryStep('password');
-      setMessage('Email verified. You can now choose a new password.');
-    } catch {
-      setError('That code is invalid or expired. Check the email and try again, or request a new code.');
     } finally {
       setBusy(false);
     }
@@ -212,7 +231,6 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
       const { error: signOutError } = await supabase.auth.signOut();
       setRecoveryPassword('');
       setRecoveryConfirm('');
-      setRecoveryCode('');
       setPassword('');
       setEmail(recoveryEmail);
       setMode('login');
@@ -394,7 +412,6 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                   setRecoveryStep('none');
                   setRecoveryPassword('');
                   setRecoveryConfirm('');
-                  setRecoveryCode('');
                   setMode('login');
                 }}
                 style={styles.backRecovery}
@@ -402,11 +419,11 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                 <Text style={styles.backText}>‹ Back to login</Text>
               </Pressable>
               <Text style={styles.recoveryHeading}>
-                {recoveryStep === 'email' ? 'Reset your password' : recoveryStep === 'code' ? 'Check your email' : 'Choose a new password'}
+                {recoveryStep === 'email' ? 'Reset your password' : recoveryStep === 'waiting' ? 'Check your email' : 'Choose a new password'}
               </Text>
               {recoveryStep === 'email' && (
                 <>
-                  <Text style={styles.recoveryNote}>Enter your account email. We'll send a one-time recovery code.</Text>
+                  <Text style={styles.recoveryNote}>Enter your account email. We'll send you a secure password reset link.</Text>
                   <Text style={styles.label}>Email address</Text>
                   <TextInput
                     accessibilityLabel="Recovery email address"
@@ -420,31 +437,20 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                     placeholderTextColor="#95837B"
                   />
                   <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
-                    <Text style={styles.primaryText}>{busy ? 'Sending…' : 'Email me a reset code'}</Text>
+                    <Text style={styles.primaryText}>{busy ? 'Sending…' : 'Send reset link'}</Text>
                   </Pressable>
                 </>
               )}
-              {recoveryStep === 'code' && (
+              {recoveryStep === 'waiting' && (
                 <>
-                  <Text style={styles.recoveryNote}>Enter the six-digit code sent to {recoveryEmail}. Never share this code with anyone.</Text>
-                  <Text style={styles.label}>Recovery code</Text>
-                  <TextInput
-                    accessibilityLabel="Six digit password recovery code"
-                    style={styles.input}
-                    value={recoveryCode}
-                    onChangeText={setRecoveryCode}
-                    keyboardType="number-pad"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    placeholder="123456"
-                    placeholderTextColor="#95837B"
-                  />
-                  <Pressable accessibilityRole="button" onPress={confirmRecoveryCode} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
-                    <Text style={styles.primaryText}>{busy ? 'Verifying…' : 'Verify code'}</Text>
+                  <Text style={styles.recoveryNote}>
+                    Check the inbox and spam folder for {recoveryEmail}. Tap the password reset link in that email.
+                    When The Recipe Spot opens again, you can set your new password here.
+                  </Text>
+                  <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
+                    <Text style={styles.primaryText}>{busy ? 'Sending…' : 'Resend reset link'}</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy} style={styles.forgotButton}>
-                    <Text style={styles.forgotText}>Resend code</Text>
-                  </Pressable>
+                  <Text style={styles.help}>The link may expire. If it opens the wrong page, check that your Supabase redirect URL settings are configured.</Text>
                 </>
               )}
               {recoveryStep === 'password' && (
