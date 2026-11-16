@@ -5,7 +5,8 @@ import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
 import { loadMyCommunityRecipes, updateCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
-import { loadPublishedRecipes } from '../lib/recipeStorage';
+import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
+import { keepRecipePhoto } from '../lib/recipePhotoStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
@@ -32,6 +33,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [expandedRecipe, setExpandedRecipe] = useState<number | null>(null);
   const [viewingRecipePhoto, setViewingRecipePhoto] = useState<string | null>(null);
   const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
+  const [editingLocalRecipe, setEditingLocalRecipe] = useState<PublishedRecipe | null>(null);
 
   const loadProfile = useCallback(async (id: string) => {
     if (!supabase) return;
@@ -195,18 +197,41 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   };
 
   // Edit as a page rather than nested Modal; reliable on web and Expo Go.
-  if (editingRecipe) {
+  if (editingRecipe || editingLocalRecipe) {
+    const original = editingRecipe ?? editingLocalRecipe!;
     return (
       <PublishRecipeForm
-        key={editingRecipe.id}
-        existingRecipe={editingRecipe}
-        onClose={() => setEditingRecipe(null)}
+        key={(editingRecipe ? 'online-' : 'local-') + original.id}
+        existingRecipe={original}
+        onClose={() => { setEditingRecipe(null); setEditingLocalRecipe(null); }}
         onUpdate={async (changes, photo, removePhoto) => {
-          const updated = await updateCommunityRecipe(editingRecipe, changes, photo, removePhoto);
-          setMyRecipes(current => current.map(item => item.id === updated.id ? updated : item));
-          setEditingRecipe(null);
-          setExpandedRecipe(updated.id);
-          setMessage('Your recipe has been updated for everyone!');
+          if (editingRecipe) {
+            const updated = await updateCommunityRecipe(editingRecipe, changes, photo, removePhoto);
+            setMyRecipes(current => current.map(item => item.id === updated.id ? updated : item));
+            setEditingRecipe(null);
+            setExpandedRecipe(updated.id);
+            setMessage('Your recipe has been updated for everyone!');
+          } else {
+            // Keep original device-only photos unless replaced or explicitly removed.
+            const newPhotoUri = photo
+              ? await keepRecipePhoto(photo)
+              : removePhoto ? undefined : editingLocalRecipe?.photoUri;
+            const updated: PublishedRecipe = {
+              ...changes,
+              ...(newPhotoUri ? { photoUri: newPhotoUri } : {}),
+            };
+            // Read current storage before saving, so we don't overwrite another
+            // locally published recipe with a stale list.
+            const current = await loadPublishedRecipes();
+            if (!current.some(item => item.id === original.id)) {
+              throw new Error('This local recipe is no longer stored on this device.');
+            }
+            const next = current.map(item => item.id === original.id ? updated : item);
+            await savePublishedRecipes(next);
+            setLocalRecipes(next);
+            setEditingLocalRecipe(null);
+            setMessage('Your locally saved recipe was updated! It is still private to this device.');
+          }
         }}
       />
     );
@@ -303,7 +328,19 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                 <View style={styles.localSection}>
                   <Text style={styles.recipesTitle}>Earlier test recipes · {localRecipes.length}</Text>
                   <Text style={styles.recipesDescription}>These were saved only on this device before online publishing was enabled. They have not been added to your public profile automatically.</Text>
-                  {localRecipes.map(recipe => <Text key={recipe.id} style={styles.localRecipe}>• {recipe.name}</Text>)}
+                  {localRecipes.map(recipe => (
+                    <View key={recipe.id} style={styles.localRecipeCard}>
+                      <Text style={styles.localRecipe}>• {recipe.name}</Text>
+                      <Pressable
+                        onPress={() => { setMessage(''); setEditingLocalRecipe(recipe); }}
+                        accessibilityRole="button"
+                        accessibilityLabel={'Edit local recipe ' + recipe.name}
+                        style={styles.editRecipeButton}
+                      >
+                        <Text style={styles.editRecipeText}>✎ Edit recipe</Text>
+                      </Pressable>
+                    </View>
+                  ))}
                 </View>
               )}
               <Pressable onPress={signOut} disabled={busy} style={styles.secondary}><Text style={styles.secondaryText}>Log out</Text></Pressable>
@@ -366,6 +403,7 @@ const styles = StyleSheet.create({
   recipeLine: { color: '#372A25', fontSize: 13, lineHeight: 21, marginBottom: 5 },
   localSection: { marginTop: 15, borderTopWidth: 1, borderColor: '#EDE1DA', paddingTop: 8 },
   localRecipe: { fontSize: 13, color: '#765D51', marginBottom: 7 },
+  localRecipeCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EDE1DA', padding: 12, borderRadius: 14, marginBottom: 10 },
   editRecipeButton: { width: '100%', alignItems: 'center', paddingVertical: 11, marginTop: 8, borderRadius: 10, backgroundColor: '#F1E7E0' },
   editRecipeText: { color: '#875244', fontSize: 13, fontWeight: '800' },
 
