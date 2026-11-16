@@ -133,7 +133,7 @@ export default function RecipeSpotHome() {
         <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => setCookbookOpen(true)} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
           <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} mine</Text>
         </Pressable>
-        {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>
+        {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>}
 
         <TextInput value={search} onChangeText={setSearch}
           placeholder="Search malva pudding, spinach..."
