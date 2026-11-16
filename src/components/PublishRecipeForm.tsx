@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { keepRecipePhoto } from '../lib/recipePhotoStorage';
+import FullPhotoViewer from './FullPhotoViewer';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
 
@@ -43,6 +44,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
   const [ingredients, setIngredients] = useState('');
   const [steps, setSteps] = useState('');
   const [photoUri, setPhotoUri] = useState<string | undefined>();
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const [pickedAsset, setPickedAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -51,8 +53,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     try {
       // Keep the picker in this direct button action so it also works on web.
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], allowsEditing: false, quality: 0.65,
-        base64: Platform.OS === 'web',
+        mediaTypes: ['images'], allowsEditing: false, quality: 1,
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotoUri(result.assets[0].uri);
@@ -126,16 +127,24 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
         </Text>
 
         <Text style={styles.label}>Recipe photo (optional)</Text>
-        <Pressable onPress={choosePhoto} accessibilityRole="button" style={styles.photoChooser}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
-          ) : (
+        {photoUri ? (
+          <View>
+            <Pressable accessibilityRole="button" accessibilityLabel="View selected photo full screen" onPress={() => setPhotoPreviewOpen(true)} style={styles.photoChooser}>
+              <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
+            </Pressable>
+            <Text style={styles.photoHint}>Tap the picture to see it full size.</Text>
+            <Pressable accessibilityRole="button" onPress={choosePhoto} style={styles.replacePhoto}>
+              <Text style={styles.removePhotoText}>Choose a different photo</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable onPress={choosePhoto} accessibilityRole="button" style={styles.photoChooser}>
             <View style={styles.photoPrompt}>
               <Text style={styles.photoEmoji}>📷</Text>
               <Text style={styles.photoText}>Choose a photo from your device</Text>
             </View>
-          )}
-        </Pressable>
+          </Pressable>
+        )}
         {photoUri && (
           <Pressable onPress={() => { setPhotoUri(undefined); setPickedAsset(null); }} style={styles.removePhoto}>
             <Text style={styles.removePhotoText}>Remove photo</Text>
@@ -204,6 +213,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           Clearing app or browser data can remove them.
         </Text>
       </ScrollView>
+      <FullPhotoViewer uri={photoPreviewOpen ? photoUri ?? null : null} onClose={() => setPhotoPreviewOpen(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -230,6 +240,8 @@ const styles = StyleSheet.create({
   chipTextActive: { color: '#FFFFFF' },
   photoChooser: { height: 170, backgroundColor: '#F4E5DC', borderRadius: 15, overflow: 'hidden', marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
   photo: { width: '100%', height: '100%' },
+  photoHint: { fontSize: 12, color: '#875244', marginBottom: 6 },
+  replacePhoto: { alignSelf: 'flex-start', paddingVertical: 6 },
   photoPrompt: { alignItems: 'center', gap: 10 },
   photoEmoji: { fontSize: 40 },
   photoText: { color: '#875244', fontWeight: '700', fontSize: 13 },
