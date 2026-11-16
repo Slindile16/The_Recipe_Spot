@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
 import MyCookbook from './MyCookbook';
+import AccountScreen from './AccountScreen';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
@@ -44,6 +45,7 @@ export default function RecipeSpotHome() {
   const [published, setPublished] = useState<Recipe[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const bookmarkSaving = useRef(false);
   const [bookmarkError, setBookmarkError] = useState('');
@@ -118,12 +120,17 @@ export default function RecipeSpotHome() {
             <Text style={styles.brand}>The Recipe Spot</Text>
             <Text style={styles.tagline}>One Dish. Endless Possibilities.</Text>
           </View>
-          <Text style={styles.headerEmoji}>👩🏽‍🍳</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open account and profile" onPress={() => setAccountOpen(true)} style={styles.profileShortcut}>
+            <Text style={styles.headerEmoji}>👩🏽‍🍳</Text>
+          </Pressable>
         </View>
 
         <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
+        <Pressable accessibilityRole="button" onPress={() => setAccountOpen(true)} style={styles.accountShortcut}>
+          <Text style={styles.accountShortcutText}>👤 My profile · Sign up / Log in</Text>
+        </Pressable>
 
         <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" disabled={!storageReady} style={[styles.publishHomeButton, !storageReady && styles.disabledButton]} onPress={() => setPublishing(true)}>
           <Text style={styles.publishHomeText}>{storageReady ? '＋ Share your recipe' : 'Loading saved recipes…'}</Text>
@@ -204,6 +211,10 @@ export default function RecipeSpotHome() {
         </View>
         <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
       </ScrollView>
+
+      <Modal visible={accountOpen} animationType="slide" onRequestClose={() => setAccountOpen(false)}>
+        <AccountScreen onClose={() => setAccountOpen(false)} />
+      </Modal>
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
@@ -295,6 +306,9 @@ const styles = StyleSheet.create({
   brand:{fontSize:23,fontWeight:'800',color:C.accent},
   tagline:{fontSize:11,color:C.muted,marginTop:3},
   headerEmoji:{fontSize:32},
+  profileShortcut:{padding:5},
+  accountShortcut:{alignSelf:'flex-start',backgroundColor:'#F1E7E0',borderRadius:20,paddingVertical:10,paddingHorizontal:14,marginBottom:20},
+  accountShortcutText:{color:'#875244',fontWeight:'800',fontSize:12},
   eyebrow:{color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1.1,marginBottom:9},
   hero:{fontSize:31,fontWeight:'800',lineHeight:37,color:C.ink,marginBottom:9},
   muted:{color:C.muted,fontSize:14,lineHeight:21,marginBottom:22},
