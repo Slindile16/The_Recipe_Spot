@@ -9,7 +9,12 @@ const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 // Do not initialize a client with placeholder or unrelated-project credentials.
 export const isAuthConfigured = Boolean(url && key && /^https:\/\/.+\.supabase\.co$/.test(url));
 
-export const supabase = isAuthConfigured
+// Expo Router also renders web pages on the server, where window/localStorage do not exist.
+// Do not create a Supabase Auth client during server-side rendering: its session
+// initialization would try to read browser storage and crash with window undefined.
+const canInitializeAuth = Platform.OS !== 'web' || typeof window !== 'undefined';
+
+export const supabase = isAuthConfigured && canInitializeAuth
   ? createClient(url!, key!, {
       auth: {
         storage: AsyncStorage,
