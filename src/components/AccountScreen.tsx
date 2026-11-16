@@ -5,10 +5,10 @@ import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
 
-type Props = { onClose: () => void };
+type Props = { onClose: () => void; onAvatarChanged?: (url: string | null) => void };
 type Mode = 'login' | 'register';
 
-export default function AccountScreen({ onClose }: Props) {
+export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>('register');
@@ -30,14 +30,17 @@ export default function AccountScreen({ onClose }: Props) {
       setBio(item?.bio ?? '');
       if (item?.avatar_path) {
         const { data } = supabase.storage.from('avatars').getPublicUrl(item.avatar_path);
-        setAvatarUrl(data.publicUrl + '?v=' + encodeURIComponent(item.updated_at ?? '1'));
+        const nextAvatar = data.publicUrl + '?v=' + encodeURIComponent(item.avatar_path);
+        setAvatarUrl(nextAvatar);
+        onAvatarChanged?.(nextAvatar);
       } else {
         setAvatarUrl(null);
+        onAvatarChanged?.(null);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load profile.');
     }
-  }, []);
+  }, [onAvatarChanged]);
 
   useEffect(() => {
     if (!supabase) { setReady(true); return; }
@@ -56,7 +59,7 @@ export default function AccountScreen({ onClose }: Props) {
 
   useEffect(() => {
     if (user) void loadProfile(user.id);
-    else { setProfile(null); setAvatarUrl(null); }
+    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); }
   }, [user?.id, loadProfile]);
 
   const submit = async () => {
@@ -155,7 +158,7 @@ export default function AccountScreen({ onClose }: Props) {
     setError('');
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
-    else { setProfile(null); setAvatarUrl(null); setMessage('Signed out.'); }
+    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); setMessage('Signed out.'); }
     setBusy(false);
   };
 
