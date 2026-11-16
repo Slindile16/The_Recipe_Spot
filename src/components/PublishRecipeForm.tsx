@@ -4,7 +4,7 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { keepRecipePhoto } from '../lib/recipePhotoStorage';
+
 import FullPhotoViewer from './FullPhotoViewer';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
@@ -26,7 +26,7 @@ export type PublishedRecipe = {
 
 type Props = {
   onClose: () => void;
-  onPublish: (recipe: PublishedRecipe) => Promise<void>;
+  onPublish: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null) => Promise<void>;
 };
 
 const CATEGORIES: RecipeCategory[] = ['Baking', 'Meals', 'Traditional', 'Desserts'];
@@ -53,7 +53,8 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     try {
       // Keep the picker in this direct button action so it also works on web.
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], allowsEditing: false, quality: 1,
+        mediaTypes: ['images'], allowsEditing: false, quality: 0.85,
+        base64: Platform.OS !== 'web',
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotoUri(result.assets[0].uri);
@@ -92,9 +93,6 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     setError('');
     setSaving(true);
     try {
-      const persistentPhoto = pickedAsset
-        ? await keepRecipePhoto(pickedAsset)
-        : undefined;
       await onPublish({
       id: Date.now(),
       name: name.trim(), author: author.trim(), category,
@@ -102,8 +100,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
       servings: count, ingredients: ingredientLines, steps: stepLines,
       emoji: category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲',
       color: '#F1D7C8',
-      ...(persistentPhoto ? { photoUri: persistentPhoto } : {}),
-      });
+      }, pickedAsset);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your recipe. Please try again.');
     } finally {
@@ -209,8 +206,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           <Text style={styles.publishText}>{saving ? 'Saving recipe…' : 'Save my recipe →'}</Text>
         </Pressable>
         <Text style={styles.footer}>
-          Your recipes are saved locally on this device or browser, not uploaded or shared with others.
-          Clearing app or browser data can remove them.
+          New recipes are published to the community under your signed-in account. Online photos have a 25 MB storage limit.
         </Text>
       </ScrollView>
       <FullPhotoViewer uri={photoPreviewOpen ? photoUri ?? null : null} onClose={() => setPhotoPreviewOpen(false)} />
