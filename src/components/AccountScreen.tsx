@@ -4,9 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
-import { loadMyCommunityRecipes, type CommunityRecipe } from '../lib/communityRecipes';
+import { loadMyCommunityRecipes, updateCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
 import { loadPublishedRecipes } from '../lib/recipeStorage';
-import type { PublishedRecipe } from './PublishRecipeForm';
+import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
 
@@ -31,6 +31,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [recipesError, setRecipesError] = useState('');
   const [expandedRecipe, setExpandedRecipe] = useState<number | null>(null);
   const [viewingRecipePhoto, setViewingRecipePhoto] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
 
   const loadProfile = useCallback(async (id: string) => {
     if (!supabase) return;
@@ -193,6 +194,24 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
     setBusy(false);
   };
 
+  // Edit as a page rather than nested Modal; reliable on web and Expo Go.
+  if (editingRecipe) {
+    return (
+      <PublishRecipeForm
+        key={editingRecipe.id}
+        existingRecipe={editingRecipe}
+        onClose={() => setEditingRecipe(null)}
+        onUpdate={async (changes, photo, removePhoto) => {
+          const updated = await updateCommunityRecipe(editingRecipe, changes, photo, removePhoto);
+          setMyRecipes(current => current.map(item => item.id === updated.id ? updated : item));
+          setEditingRecipe(null);
+          setExpandedRecipe(updated.id);
+          setMessage('Your recipe has been updated for everyone!');
+        }}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -260,6 +279,14 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                     <Text style={styles.recipeTitle}>{recipe.name}</Text>
                     <Text style={styles.recipeMeta}>{recipe.category} · {recipe.minutes} min · {recipe.servings} servings</Text>
                     <Text style={styles.recipeAction}>{expandedRecipe === recipe.id ? 'Hide details ▴' : 'View recipe ▾'}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => { setMessage(''); setEditingRecipe(recipe); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={'Edit recipe ' + recipe.name}
+                    style={styles.editRecipeButton}
+                  >
+                    <Text style={styles.editRecipeText}>✎ Edit recipe</Text>
                   </Pressable>
                   {expandedRecipe === recipe.id && (
                     <View style={styles.recipeExpanded}>
@@ -339,6 +366,8 @@ const styles = StyleSheet.create({
   recipeLine: { color: '#372A25', fontSize: 13, lineHeight: 21, marginBottom: 5 },
   localSection: { marginTop: 15, borderTopWidth: 1, borderColor: '#EDE1DA', paddingTop: 8 },
   localRecipe: { fontSize: 13, color: '#765D51', marginBottom: 7 },
+  editRecipeButton: { width: '100%', alignItems: 'center', paddingVertical: 11, marginTop: 8, borderRadius: 10, backgroundColor: '#F1E7E0' },
+  editRecipeText: { color: '#875244', fontSize: 13, fontWeight: '800' },
 
   avatarHelp: { color: '#875244', textAlign: 'center', fontSize: 12, marginTop: 9, marginBottom: 26 },
 });
