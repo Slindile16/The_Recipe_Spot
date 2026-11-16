@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
 import MyCookbook from './MyCookbook';
+import RecipePhoto from './RecipePhoto';
+import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
@@ -42,6 +44,7 @@ export default function RecipeSpotHome() {
   const [published, setPublished] = useState<Recipe[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
+  const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const bookmarkSaving = useRef(false);
   const [bookmarkError, setBookmarkError] = useState('');
   const [publishNotice, setPublishNotice] = useState(false);
@@ -95,7 +98,7 @@ export default function RecipeSpotHome() {
     try {
       await savePublishedRecipes(next);
     } catch {
-      throw new Error('Could not save this recipe on your device. Try a smaller photo or free up storage space.');
+      throw new Error('Could not save the recipe on your device. Check available storage or browser privacy settings.');
     }
     setPublished(next);
     setPublishing(false);
@@ -174,10 +177,18 @@ export default function RecipeSpotHome() {
         <View style={styles.grid}>
           {results.map(recipe => (
             <View style={styles.card} key={recipe.id}>
-              <Pressable onPress={() => openRecipe(recipe)} accessibilityLabel={'Open ' + recipe.name}>
+              <Pressable
+                onPress={() => recipe.photoUri ? setViewingPhoto(recipe.photoUri) : openRecipe(recipe)}
+                accessibilityRole="button"
+                accessibilityLabel={recipe.photoUri ? 'View full photo of ' + recipe.name : 'Open ' + recipe.name}
+              >
                 <View style={[styles.imagePlaceholder, {backgroundColor:recipe.color}]}>
-                  {recipe.photoUri ? <Image source={{uri: recipe.photoUri}} style={styles.thumbnail} resizeMode="cover" /> : <Text style={styles.foodEmoji}>{recipe.emoji}</Text>}
+                  {recipe.photoUri
+                    ? <RecipePhoto uri={recipe.photoUri} style={styles.thumbnail} />
+                    : <Text style={styles.foodEmoji}>{recipe.emoji}</Text>}
                 </View>
+              </Pressable>
+              <Pressable onPress={() => openRecipe(recipe)} accessibilityRole="button" accessibilityLabel={'Open recipe ' + recipe.name}>
                 <View style={styles.cardInner}>
                   <Text style={styles.recipeTitle} numberOfLines={2}>{recipe.name}</Text>
                   <Text style={styles.byline}>by {recipe.author}</Text>
@@ -205,6 +216,7 @@ export default function RecipeSpotHome() {
             openRecipe(recipe);
           }}
           onUnsave={id => { void toggleSaved(id); }}
+          onViewPhoto={setViewingPhoto}
         />
       </Modal>
 
@@ -220,8 +232,15 @@ export default function RecipeSpotHome() {
                 <Text style={styles.backText}>‹ Back to recipes</Text>
               </Pressable>
               <View style={[styles.detailHero,{backgroundColor:selected.color}]}>
-                {selected.photoUri ? <Image source={{uri:selected.photoUri}} style={styles.detailPhoto} resizeMode="cover" /> : <Text style={styles.detailEmoji}>{selected.emoji}</Text>}
+                {selected.photoUri
+                  ? <RecipePhoto
+                      uri={selected.photoUri} style={styles.detailPhoto}
+                      onPress={() => setViewingPhoto(selected.photoUri ?? null)}
+                      label={'View full photo of ' + selected.name}
+                    />
+                  : <Text style={styles.detailEmoji}>{selected.emoji}</Text>}
               </View>
+              {!!selected.photoUri && <Text style={styles.photoTapHint}>Tap the photo to view it full size</Text>}
               <Text style={styles.detailTitle}>{selected.name}</Text>
               <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
@@ -263,6 +282,7 @@ export default function RecipeSpotHome() {
           </SafeAreaView>
         )}
       </Modal>
+      <FullPhotoViewer uri={viewingPhoto} onClose={() => setViewingPhoto(null)} />
     </SafeAreaView>
   );
 }
@@ -297,6 +317,7 @@ const styles = StyleSheet.create({
   foodEmoji:{fontSize:57},
   thumbnail:{width:'100%',height:'100%'},
   detailPhoto:{width:'100%',height:'100%'},
+  photoTapHint:{fontSize:12,color:'#875244',marginBottom:12,textAlign:'center'},
   publishHomeButton:{backgroundColor:'#875244',paddingVertical:13,paddingHorizontal:16,borderRadius:14,alignItems:'center',marginBottom:21},
   publishHomeText:{fontWeight:'800',fontSize:14,color:'#FFFFFF'},
   cookbookButton:{backgroundColor:'#F1E7E0',paddingVertical:13,paddingHorizontal:14,borderRadius:14,alignItems:'center',marginBottom:19},
