@@ -7,7 +7,9 @@ import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
-import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
+import { loadPublishedRecipes } from '../lib/recipeStorage';
+import { loadCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import type { ImagePickerAsset } from 'expo-image-picker';
 import {
   Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View,
@@ -45,6 +47,9 @@ export default function RecipeSpotHome() {
   const [saved, setSaved] = useState<number[]>([]);
   const [step, setStep] = useState<number | null>(null);
   const [published, setPublished] = useState<Recipe[]>([]);
+  const [community, setCommunity] = useState<CommunityRecipe[]>([]);
+  const [communityError, setCommunityError] = useState('');
+  const [signedIn, setSignedIn] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
   const [headerAvatar, setHeaderAvatar] = useState<string | null>(null);
@@ -87,14 +92,26 @@ export default function RecipeSpotHome() {
         if (live) setHeaderAvatar(null);
       }
     };
-    void supabase.auth.getSession().then(({data}) => refreshAvatar(data.session?.user.id));
+    void supabase.auth.getSession().then(({data}) => { if (live) setSignedIn(!!data.session?.user); void refreshAvatar(data.session?.user.id); });
     const {data: {subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+      if (live) setSignedIn(!!session?.user);
       void refreshAvatar(session?.user.id);
     });
     return () => { live = false; subscription.unsubscribe(); };
   }, []));
 
-  const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
+  useFocusEffect(useCallback(() => {
+    if (!supabase) return;
+    let active = true;
+    loadCommunityRecipes().then(items => {
+      if (active) { setCommunity(items); setCommunityError(''); }
+    }).catch(() => {
+      if (active) setCommunityError('Could not load online recipes. Your locally saved recipes are still available.');
+    });
+    return () => { active = false; };
+  }, []));
+
+  const allRecipes = useMemo(() => [...community, ...published, ...RECIPES], [community, published]);
 
   const results = useMemo(() => allRecipes.filter(recipe =>
     (category === 'All' || recipe.category === category) &&
@@ -118,20 +135,14 @@ export default function RecipeSpotHome() {
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
-  const handlePublish = async (recipe: PublishedRecipe) => {
-    if (!storageReady) throw new Error('Saved recipes are still loading. Please try again.');
-    const next = [recipe, ...published];
-    try {
-      await savePublishedRecipes(next);
-    } catch {
-      throw new Error('Could not save the recipe on your device. Check available storage or browser privacy settings.');
-    }
-    setPublished(next);
+  const handlePublish = async (recipe: PublishedRecipe, asset: ImagePickerAsset | null) => {
+    const savedRecipe = await publishCommunityRecipe(recipe, asset);
+    setCommunity(current => [savedRecipe, ...current.filter(item => item.id !== savedRecipe.id)]);
     setPublishing(false);
     setPublishNotice(true);
     setCategory('All');
     setSearch('');
-    setSelected(recipe);
+    setSelected(savedRecipe);
     setStep(null);
   };
 
@@ -160,16 +171,17 @@ export default function RecipeSpotHome() {
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" disabled={!storageReady} style={[styles.publishHomeButton, !storageReady && styles.disabledButton]} onPress={() => setPublishing(true)}>
-          <Text style={styles.publishHomeText}>{storageReady ? '＋ Share your recipe' : 'Loading saved recipes…'}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" style={styles.publishHomeButton} onPress={() => signedIn ? setPublishing(true) : router.push('/profile')}>
+          <Text style={styles.publishHomeText}>{signedIn ? '＋ Share your recipe' : '👤 Log in to share a recipe'}</Text>
         </Pressable>
         {!!storageError && <View style={styles.storageMessage}>
           <Text style={styles.storageErrorText}>{storageError}</Text>
           <Pressable onPress={() => setStorageVersion(v => v + 1)}><Text style={styles.retryText}>Retry loading</Text></Pressable>
         </View>}
-        {publishNotice && <Text style={styles.publishNotice}>Your recipe is saved on this device. It isn't shared online yet.</Text>}
+        {publishNotice && <Text style={styles.publishNotice}>Your recipe is live in The Recipe Spot community and linked to your account!</Text>}
+        {!!communityError && <Text style={styles.storageErrorText}>{communityError}</Text>}
         <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => setCookbookOpen(true)} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
-          <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} mine</Text>
+          <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} local</Text>
         </Pressable>
         {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>}
 
@@ -237,13 +249,13 @@ export default function RecipeSpotHome() {
             </View>
           ))}
         </View>
-        <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
+        <Text style={styles.disclaimer}>Community recipes are shared by cooks. Demo recipes are for testing and may not be fully verified.</Text>
       </ScrollView>
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
           recipes={allRecipes}
-          myRecipes={published}
+          myRecipes={community.filter(item => item.ownerId && signedIn).concat(published)}
           savedIds={saved}
           onClose={() => setCookbookOpen(false)}
           onOpen={recipe => {
