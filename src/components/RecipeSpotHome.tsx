@@ -50,6 +50,7 @@ export default function RecipeSpotHome() {
   const [community, setCommunity] = useState<CommunityRecipe[]>([]);
   const [communityError, setCommunityError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
+  const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
   const [headerAvatar, setHeaderAvatar] = useState<string | null>(null);
@@ -92,9 +93,9 @@ export default function RecipeSpotHome() {
         if (live) setHeaderAvatar(null);
       }
     };
-    void supabase.auth.getSession().then(({data}) => { if (live) setSignedIn(!!data.session?.user); void refreshAvatar(data.session?.user.id); });
+    void supabase.auth.getSession().then(({data}) => { if (live) { setSignedIn(!!data.session?.user); setSignedInUserId(data.session?.user.id ?? null); } void refreshAvatar(data.session?.user.id); });
     const {data: {subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
-      if (live) setSignedIn(!!session?.user);
+      if (live) { setSignedIn(!!session?.user); setSignedInUserId(session?.user.id ?? null); }
       void refreshAvatar(session?.user.id);
     });
     return () => { live = false; subscription.unsubscribe(); };
@@ -255,7 +256,7 @@ export default function RecipeSpotHome() {
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
           recipes={allRecipes}
-          myRecipes={community.filter(item => item.ownerId && signedIn).concat(published)}
+          myRecipes={community.filter(item => item.ownerId === signedInUserId).concat(published)}
           savedIds={saved}
           onClose={() => setCookbookOpen(false)}
           onOpen={recipe => {
