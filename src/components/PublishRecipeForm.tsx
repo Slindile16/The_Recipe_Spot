@@ -6,7 +6,6 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 
 import FullPhotoViewer from './FullPhotoViewer';
-import type { CommunityRecipe } from '../lib/communityRecipes';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
 
@@ -28,7 +27,7 @@ export type PublishedRecipe = {
 type Props = {
   onClose: () => void;
   onPublish?: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null) => Promise<void>;
-  existingRecipe?: CommunityRecipe;
+  existingRecipe?: PublishedRecipe;
   onUpdate?: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null, removePhoto: boolean) => Promise<void>;
 };
 
