@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
-import { loadMyCommunityRecipes, updateCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import { loadMyCommunityRecipes, updateCommunityRecipe, transferLocalRecipeToCommunity, transferredLocalRecipeIds, type CommunityRecipe } from '../lib/communityRecipes';
 import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
 import { keepRecipePhoto } from '../lib/recipePhotoStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
@@ -40,6 +40,8 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [viewingRecipePhoto, setViewingRecipePhoto] = useState<string | null>(null);
   const [editingRecipe, setEditingRecipe] = useState<CommunityRecipe | null>(null);
   const [editingLocalRecipe, setEditingLocalRecipe] = useState<PublishedRecipe | null>(null);
+  const [transferredLocalIds, setTransferredLocalIds] = useState<number[]>([]);
+  const [transferringId, setTransferringId] = useState<number | null>(null);
 
   // Supabase's default recovery email sends a LINK (not a six-digit code).
   // When the user follows it, Supabase returns a short-lived recovery session
@@ -122,7 +124,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
 
   useEffect(() => {
     if (user) void loadProfile(user.id);
-    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); setMyRecipes([]); }
+    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); setMyRecipes([]); setTransferredLocalIds([]); }
   }, [user?.id, loadProfile]);
 
   useEffect(() => {
@@ -145,6 +147,34 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
     });
     return () => { active = false; };
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    transferredLocalRecipeIds(user.id).then(ids => {
+      if (active) setTransferredLocalIds(ids);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const transferLocalRecipe = async (recipe: PublishedRecipe) => {
+    if (!user || transferringId !== null || transferredLocalIds.includes(recipe.id)) return;
+    setError('');
+    setMessage('');
+    setTransferringId(recipe.id);
+    try {
+      const published = await transferLocalRecipeToCommunity(recipe);
+      setMyRecipes(current => [published, ...current]);
+      // Read storage marker back instead of relying only on the local state.
+      const marker = await transferredLocalRecipeIds(user.id);
+      setTransferredLocalIds(marker.includes(recipe.id) ? marker : [...marker, recipe.id]);
+      setMessage('Recipe uploaded to your account! You can now open it on Windows and Linux. The original is still saved on this device.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not transfer this recipe. The original is still safely saved here.');
+    } finally {
+      setTransferringId(null);
+    }
+  };
 
   const submit = async () => {
     if (!supabase || busy) return;
@@ -538,10 +568,23 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               {localRecipes.length > 0 && (
                 <View style={styles.localSection}>
                   <Text style={styles.localSectionTitle}>Saved on this device · {localRecipes.length}</Text>
-                  <Text style={styles.recipesDescription}>These were saved only on this device before online publishing was enabled. They have not been added to your public profile automatically.</Text>
+                  <Text style={styles.recipesDescription}>These are older recipes saved in this device or browser. Tap Upload to my account to share them online. Your original stays here.</Text>
                   {localRecipes.map(recipe => (
                     <View key={recipe.id} style={styles.localRecipeCard}>
                       <Text style={styles.localRecipe}>• {recipe.name}</Text>
+                      {transferredLocalIds.includes(recipe.id) ? (
+                        <Text style={styles.transferredStatus}>✓ Uploaded to your account</Text>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={'Upload ' + recipe.name + ' to my account'}
+                          disabled={transferringId !== null}
+                          onPress={() => { void transferLocalRecipe(recipe); }}
+                          style={[styles.transferRecipeButton, transferringId !== null && styles.disabled]}
+                        >
+                          <Text style={styles.transferRecipeText}>{transferringId === recipe.id ? 'Uploading recipe and photo…' : '☁ Upload to my account'}</Text>
+                        </Pressable>
+                      )}
                       <Pressable
                         onPress={() => { setMessage(''); setEditingLocalRecipe(recipe); }}
                         accessibilityRole="button"
@@ -620,6 +663,9 @@ const styles = StyleSheet.create({
   localSection: { marginTop: 15, borderTopWidth: 1, borderColor: '#EDE1DA', paddingTop: 8 },
   localRecipe: { fontSize: 13, color: '#765D51', marginBottom: 7 },
   localSectionTitle: { color: '#875244', fontSize: 15, fontWeight: '800', marginTop: 8, marginBottom: 8 },
+  transferRecipeButton: { backgroundColor: '#875244', padding: 12, borderRadius: 10, alignItems: 'center', marginTop: 8 },
+  transferRecipeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+  transferredStatus: { color: '#376A42', fontWeight: '800', fontSize: 12, paddingVertical: 8 },
   localRecipeCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EDE1DA', padding: 12, borderRadius: 14, marginBottom: 10 },
   editRecipeButton: { width: '100%', alignItems: 'center', paddingVertical: 11, marginTop: 8, borderRadius: 10, backgroundColor: '#F1E7E0' },
   editRecipeText: { color: '#875244', fontSize: 13, fontWeight: '800' },
