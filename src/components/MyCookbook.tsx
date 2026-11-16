@@ -1,0 +1,101 @@
+import React, { useState } from 'react';
+import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { PublishedRecipe } from './PublishRecipeForm';
+
+type Props = {
+  recipes: PublishedRecipe[];
+  myRecipes: PublishedRecipe[];
+  savedIds: number[];
+  onOpen: (recipe: PublishedRecipe) => void;
+  onUnsave: (id: number) => void;
+  onClose: () => void;
+};
+
+export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUnsave, onClose }: Props) {
+  const [section, setSection] = useState<'saved' | 'mine'>('saved');
+  const savedRecipes = recipes.filter(recipe => savedIds.includes(recipe.id));
+  const current = section === 'saved' ? savedRecipes : myRecipes;
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView contentContainerStyle={styles.page}>
+        <Pressable accessibilityRole="button" onPress={onClose} style={styles.back}>
+          <Text style={styles.backText}>‹ Back to recipes</Text>
+        </Pressable>
+        <Text style={styles.eyebrow}>YOUR KITCHEN COLLECTION</Text>
+        <Text style={styles.heading}>My Cookbook 📖</Text>
+        <Text style={styles.description}>Keep favourite recipes close and revisit the dishes you've created.</Text>
+
+        <View style={styles.tabs}>
+          <Pressable accessibilityRole="button" onPress={() => setSection('saved')} style={[styles.tab, section === 'saved' && styles.activeTab]}>
+            <Text style={[styles.tabText, section === 'saved' && styles.activeTabText]}>Saved ({savedRecipes.length})</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setSection('mine')} style={[styles.tab, section === 'mine' && styles.activeTab]}>
+            <Text style={[styles.tabText, section === 'mine' && styles.activeTabText]}>My recipes ({myRecipes.length})</Text>
+          </Pressable>
+        </View>
+
+        {current.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyEmoji}>{section === 'saved' ? '♡' : '🍲'}</Text>
+            <Text style={styles.emptyTitle}>{section === 'saved' ? 'Your cookbook is waiting' : 'Your kitchen stories start here'}</Text>
+            <Text style={styles.emptySubtitle}>{section === 'saved' ? 'Tap the heart on any recipe to save it here.' : 'Recipes you publish on this device will show up here.'}</Text>
+          </View>
+        ) : current.map(recipe => (
+          <View style={styles.recipeRow} key={recipe.id}>
+            <Pressable onPress={() => onOpen(recipe)} accessibilityRole="button" style={styles.recipeLink}>
+              <View style={[styles.thumb, {backgroundColor: recipe.color}]}>
+                {recipe.photoUri
+                  ? <Image source={{uri:recipe.photoUri}} style={styles.photo} />
+                  : <Text style={styles.thumbEmoji}>{recipe.emoji}</Text>}
+              </View>
+              <View style={styles.recipeInfo}>
+                <Text style={styles.recipeName} numberOfLines={2}>{recipe.name}</Text>
+                <Text style={styles.author}>by {recipe.author}</Text>
+                <Text style={styles.time}>⏱ {recipe.minutes} min</Text>
+              </View>
+            </Pressable>
+            {section === 'saved' && (
+              <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + recipe.name + ' from saved recipes'} onPress={() => onUnsave(recipe.id)} style={styles.remove}>
+                <Text style={styles.removeText}>♥</Text>
+              </Pressable>
+            )}
+          </View>
+        ))}
+
+        <Text style={styles.note}>Your collection is stored only on this device or browser. Clearing app data may delete it, and it does not sync between devices yet.</Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:'#FFF9F5'},
+  page:{padding:20,paddingBottom:60},
+  back:{marginBottom:25},
+  backText:{color:'#875244',fontWeight:'700',fontSize:15},
+  eyebrow:{fontWeight:'800',color:'#875244',fontSize:11,letterSpacing:1,marginBottom:8},
+  heading:{fontWeight:'800',fontSize:29,color:'#372A25',marginBottom:9},
+  description:{color:'#8C7870',fontSize:14,lineHeight:21,marginBottom:23},
+  tabs:{flexDirection:'row',gap:10,marginBottom:23},
+  tab:{flex:1,alignItems:'center',backgroundColor:'#F1E7E0',padding:14,borderRadius:14},
+  activeTab:{backgroundColor:'#875244'},
+  tabText:{fontSize:13,fontWeight:'800',color:'#765D51'},
+  activeTabText:{color:'white'},
+  empty:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#EDE1DA',borderRadius:20,padding:26,alignItems:'center',marginBottom:20},
+  emptyEmoji:{fontSize:42,color:'#875244',marginBottom:12},
+  emptyTitle:{color:'#372A25',fontSize:17,fontWeight:'800',textAlign:'center',marginBottom:8},
+  emptySubtitle:{color:'#8C7870',fontSize:13,textAlign:'center',lineHeight:20},
+  recipeRow:{flexDirection:'row',alignItems:'center',backgroundColor:'#FFFFFF',borderColor:'#EDE1DA',borderWidth:1,borderRadius:15,marginBottom:12,padding:10},
+  recipeLink:{flex:1,flexDirection:'row',alignItems:'center'},
+  thumb:{width:88,height:85,borderRadius:11,overflow:'hidden',alignItems:'center',justifyContent:'center'},
+  photo:{width:'100%',height:'100%'},
+  thumbEmoji:{fontSize:42},
+  recipeInfo:{flex:1,paddingHorizontal:12},
+  recipeName:{color:'#372A25',fontSize:15,fontWeight:'800'},
+  author:{color:'#8C7870',fontSize:12,marginTop:5},
+  time:{color:'#875244',fontSize:12,fontWeight:'700',marginTop:7},
+  remove:{paddingHorizontal:10,paddingVertical:15},
+  removeText:{fontSize:25,color:'#875244'},
+  note:{fontSize:11,color:'#8C7870',lineHeight:17,marginTop:15},
+});
