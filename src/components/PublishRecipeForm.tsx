@@ -6,6 +6,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 
 import FullPhotoViewer from './FullPhotoViewer';
+import type { CommunityRecipe } from '../lib/communityRecipes';
 
 export type RecipeCategory = 'Baking' | 'Meals' | 'Traditional' | 'Desserts';
 
@@ -26,7 +27,9 @@ export type PublishedRecipe = {
 
 type Props = {
   onClose: () => void;
-  onPublish: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null) => Promise<void>;
+  onPublish?: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null) => Promise<void>;
+  existingRecipe?: CommunityRecipe;
+  onUpdate?: (recipe: PublishedRecipe, asset: ImagePicker.ImagePickerAsset | null, removePhoto: boolean) => Promise<void>;
 };
 
 const CATEGORIES: RecipeCategory[] = ['Baking', 'Meals', 'Traditional', 'Desserts'];
@@ -34,16 +37,18 @@ const CATEGORIES: RecipeCategory[] = ['Baking', 'Meals', 'Traditional', 'Dessert
 const parseLines = (value: string) =>
   value.split('\n').map(item => item.trim()).filter(Boolean);
 
-export default function PublishRecipeForm({ onClose, onPublish }: Props) {
-  const [name, setName] = useState('');
-  const [author, setAuthor] = useState('');
-  const [category, setCategory] = useState<RecipeCategory>('Meals');
-  const [description, setDescription] = useState('');
-  const [minutes, setMinutes] = useState('');
-  const [servings, setServings] = useState('');
-  const [ingredients, setIngredients] = useState('');
-  const [steps, setSteps] = useState('');
-  const [photoUri, setPhotoUri] = useState<string | undefined>();
+export default function PublishRecipeForm({ onClose, onPublish, existingRecipe, onUpdate }: Props) {
+  const editing = !!existingRecipe;
+  const [name, setName] = useState(existingRecipe?.name ?? '');
+  const [author, setAuthor] = useState(existingRecipe?.author ?? '');
+  const [category, setCategory] = useState<RecipeCategory>(existingRecipe?.category ?? 'Meals');
+  const [description, setDescription] = useState(existingRecipe?.description ?? '');
+  const [minutes, setMinutes] = useState(existingRecipe ? String(existingRecipe.minutes) : '');
+  const [servings, setServings] = useState(existingRecipe ? String(existingRecipe.servings) : '');
+  const [ingredients, setIngredients] = useState(existingRecipe?.ingredients.join('\n') ?? '');
+  const [steps, setSteps] = useState(existingRecipe?.steps.join('\n') ?? '');
+  const [photoUri, setPhotoUri] = useState<string | undefined>(existingRecipe?.photoUri);
+  const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const [pickedAsset, setPickedAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,6 +64,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotoUri(result.assets[0].uri);
         setPickedAsset(result.assets[0]);
+        setRemoveExistingPhoto(false);
         setError('');
       }
     } catch {
@@ -93,14 +99,21 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     setError('');
     setSaving(true);
     try {
-      await onPublish({
-        id: Date.now(),
+      const payload: PublishedRecipe = {
+        id: existingRecipe?.id ?? Date.now(),
         name: name.trim(), author: author.trim(), category,
         description: description.trim(), minutes: time,
         servings: count, ingredients: ingredientLines, steps: stepLines,
         emoji: category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲',
         color: '#F1D7C8',
-      }, pickedAsset);
+      };
+      if (existingRecipe) {
+        if (!onUpdate) throw new Error('The recipe editor is unavailable.');
+        await onUpdate(payload, pickedAsset, removeExistingPhoto);
+      } else {
+        if (!onPublish) throw new Error('Recipe publishing is unavailable.');
+        await onPublish(payload, pickedAsset);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your recipe. Please try again.');
     } finally {
@@ -118,9 +131,9 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           <Text style={styles.backText}>‹ Back to recipes</Text>
         </Pressable>
         <Text style={styles.eyebrow}>SHARE YOUR KITCHEN STORY</Text>
-        <Text style={styles.title}>Publish a recipe</Text>
+        <Text style={styles.title}>{editing ? 'Edit your recipe' : 'Publish a recipe'}</Text>
         <Text style={styles.subtitle}>
-          Every delicious dish has a story. Add your method and measurements so others can try it too.
+          {editing ? 'Update your recipe without creating another copy.' : 'Every delicious dish has a story. Add your method and measurements so others can try it too.'}
         </Text>
 
         <Text style={styles.label}>Recipe photo (optional)</Text>
@@ -143,7 +156,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
           </Pressable>
         )}
         {photoUri && (
-          <Pressable onPress={() => { setPhotoUri(undefined); setPickedAsset(null); }} style={styles.removePhoto}>
+          <Pressable onPress={() => { setPhotoUri(undefined); setPickedAsset(null); setRemoveExistingPhoto(true); }} style={styles.removePhoto}>
             <Text style={styles.removePhotoText}>Remove photo</Text>
           </Pressable>
         )}
@@ -203,10 +216,10 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
 
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         <Pressable accessibilityRole="button" onPress={publish} disabled={saving} style={[styles.publishButton, saving && styles.buttonDisabled]}>
-          <Text style={styles.publishText}>{saving ? 'Publishing recipe…' : 'Publish to community →'}</Text>
+          <Text style={styles.publishText}>{saving ? (editing ? 'Saving changes…' : 'Publishing recipe…') : (editing ? 'Save changes →' : 'Publish to community →')}</Text>
         </Pressable>
         <Text style={styles.footer}>
-          New recipes are published to the community under your signed-in account. Online photos have a 25 MB storage limit.
+          {editing ? 'Your changes update this same community recipe. Keep the current photo, replace it, or remove it.' : 'New recipes are published to the community under your signed-in account.'} Online photos have a 25 MB storage limit.
         </Text>
       </ScrollView>
       <FullPhotoViewer uri={photoPreviewOpen ? photoUri ?? null : null} onClose={() => setPhotoPreviewOpen(false)} />
