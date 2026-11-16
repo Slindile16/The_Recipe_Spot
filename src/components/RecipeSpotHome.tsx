@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import RecipeVersions from './RecipeVersions';
+import MyCookbook from './MyCookbook';
+import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
 import {
@@ -39,6 +41,9 @@ export default function RecipeSpotHome() {
   const [step, setStep] = useState<number | null>(null);
   const [published, setPublished] = useState<Recipe[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const [cookbookOpen, setCookbookOpen] = useState(false);
+  const bookmarkSaving = useRef(false);
+  const [bookmarkError, setBookmarkError] = useState('');
   const [publishNotice, setPublishNotice] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
@@ -47,9 +52,17 @@ export default function RecipeSpotHome() {
     let active = true;
     setStorageReady(false);
     setStorageError('');
-    loadPublishedRecipes()
-      .then(recipes => { if (active) { setPublished(recipes); setStorageReady(true); } })
-      .catch(() => { if (active) setStorageError('Saved recipes could not be loaded. Please retry before publishing.'); });
+    Promise.all([loadPublishedRecipes(), loadSavedRecipeIds()])
+      .then(([recipes, bookmarked]) => {
+        if (active) {
+          setPublished(recipes);
+          setSaved(bookmarked);
+          setStorageReady(true);
+        }
+      })
+      .catch(() => {
+        if (active) setStorageError('Saved recipes or bookmarks could not be loaded. Please retry.');
+      });
     return () => { active = false; };
   }, [storageVersion]);
   const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
@@ -59,9 +72,20 @@ export default function RecipeSpotHome() {
     (recipe.name + ' ' + recipe.author + ' ' + recipe.description).toLowerCase().includes(search.trim().toLowerCase())
   ), [search, category, allRecipes]);
 
-  const toggleSaved = (id: number) => setSaved(current =>
-    current.includes(id) ? current.filter(item => item !== id) : [...current, id]
-  );
+  const toggleSaved = async (id: number) => {
+    if (!storageReady || bookmarkSaving.current) return;
+    bookmarkSaving.current = true;
+    setBookmarkError('');
+    const next = saved.includes(id) ? saved.filter(item => item !== id) : [...saved, id];
+    try {
+      await saveSavedRecipeIds(next);
+      setSaved(next);
+    } catch {
+      setBookmarkError('Could not update your cookbook. Please try again.');
+    } finally {
+      bookmarkSaving.current = false;
+    }
+  };
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
@@ -106,6 +130,10 @@ export default function RecipeSpotHome() {
           <Pressable onPress={() => setStorageVersion(v => v + 1)}><Text style={styles.retryText}>Retry loading</Text></Pressable>
         </View>}
         {publishNotice && <Text style={styles.publishNotice}>Your recipe is saved on this device. It isn't shared online yet.</Text>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => setCookbookOpen(true)} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
+          <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} mine</Text>
+        </Pressable>
+        {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>
 
         <TextInput value={search} onChangeText={setSearch}
           placeholder="Search malva pudding, spinach..."
@@ -165,6 +193,20 @@ export default function RecipeSpotHome() {
         </View>
         <Text style={styles.disclaimer}>Demo recipes for UI testing. Full verified recipes and community accounts will be added later.</Text>
       </ScrollView>
+
+      <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
+        <MyCookbook
+          recipes={allRecipes}
+          myRecipes={published}
+          savedIds={saved}
+          onClose={() => setCookbookOpen(false)}
+          onOpen={recipe => {
+            setCookbookOpen(false);
+            openRecipe(recipe);
+          }}
+          onUnsave={id => { void toggleSaved(id); }}
+        />
+      </Modal>
 
       <Modal visible={publishing} animationType="slide" onRequestClose={() => setPublishing(false)}>
         <PublishRecipeForm onClose={() => setPublishing(false)} onPublish={handlePublish} />
@@ -257,6 +299,8 @@ const styles = StyleSheet.create({
   detailPhoto:{width:'100%',height:'100%'},
   publishHomeButton:{backgroundColor:'#875244',paddingVertical:13,paddingHorizontal:16,borderRadius:14,alignItems:'center',marginBottom:21},
   publishHomeText:{fontWeight:'800',fontSize:14,color:'#FFFFFF'},
+  cookbookButton:{backgroundColor:'#F1E7E0',paddingVertical:13,paddingHorizontal:14,borderRadius:14,alignItems:'center',marginBottom:19},
+  cookbookButtonText:{fontWeight:'800',fontSize:13,color:'#875244'},
   disabledButton:{opacity:0.6},
   storageMessage:{padding:12,backgroundColor:'#FCEBE7',borderRadius:12,marginBottom:15},
   storageErrorText:{color:'#9B3434',fontSize:13},
