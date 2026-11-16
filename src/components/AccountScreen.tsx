@@ -289,10 +289,10 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               <TextInput accessibilityLabel="Profile bio" value={bio} onChangeText={setBio} style={[styles.input, styles.bio]} multiline placeholder="What do you love cooking or baking?" placeholderTextColor="#95837B" />
               <Text style={styles.email}>Email: {user.email}</Text>
               <Pressable onPress={saveProfile} disabled={busy} style={[styles.primary, busy && styles.disabled]}><Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save profile'}</Text></Pressable>
-              <Text style={styles.recipesTitle}>My Recipes · {myRecipes.length}</Text>
-              <Text style={styles.recipesDescription}>Recipes you've shared online appear here and can be discovered by other cooks.</Text>
+              <Text style={styles.recipesTitle}>My Recipes · {myRecipes.length + localRecipes.length}</Text>
+              <Text style={styles.recipesDescription}>Manage the recipes you've shared online and the earlier recipes saved on this device.</Text>
               {!!recipesError && <Text style={styles.error}>{recipesError}</Text>}
-              {myRecipes.length === 0 && <Text style={styles.emptyRecipes}>No community recipes yet. Share your first one from the home screen! 🍲</Text>}
+              {myRecipes.length === 0 && localRecipes.length === 0 && <Text style={styles.emptyRecipes}>No community recipes yet. Share your first one from the home screen! 🍲</Text>}
               {myRecipes.map(recipe => (
                 <View key={recipe.id} style={styles.recipeCard}>
                   <Pressable accessibilityRole="button" onPress={() => recipe.photoUri && setViewingRecipePhoto(recipe.photoUri)} style={styles.recipePhotoBox}>
@@ -326,7 +326,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               ))}
               {localRecipes.length > 0 && (
                 <View style={styles.localSection}>
-                  <Text style={styles.recipesTitle}>Earlier test recipes · {localRecipes.length}</Text>
+                  <Text style={styles.localSectionTitle}>Saved on this device · {localRecipes.length}</Text>
                   <Text style={styles.recipesDescription}>These were saved only on this device before online publishing was enabled. They have not been added to your public profile automatically.</Text>
                   {localRecipes.map(recipe => (
                     <View key={recipe.id} style={styles.localRecipeCard}>
@@ -403,6 +403,7 @@ const styles = StyleSheet.create({
   recipeLine: { color: '#372A25', fontSize: 13, lineHeight: 21, marginBottom: 5 },
   localSection: { marginTop: 15, borderTopWidth: 1, borderColor: '#EDE1DA', paddingTop: 8 },
   localRecipe: { fontSize: 13, color: '#765D51', marginBottom: 7 },
+  localSectionTitle: { color: '#875244', fontSize: 15, fontWeight: '800', marginTop: 8, marginBottom: 8 },
   localRecipeCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EDE1DA', padding: 12, borderRadius: 14, marginBottom: 10 },
   editRecipeButton: { width: '100%', alignItems: 'center', paddingVertical: 11, marginTop: 8, borderRadius: 10, backgroundColor: '#F1E7E0' },
   editRecipeText: { color: '#875244', fontSize: 13, fontWeight: '800' },
