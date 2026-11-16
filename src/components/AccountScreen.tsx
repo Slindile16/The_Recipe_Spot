@@ -13,6 +13,7 @@ import FullPhotoViewer from './FullPhotoViewer';
 
 type Props = { onClose: () => void; onAvatarChanged?: (url: string | null) => void };
 type Mode = 'login' | 'register';
+type RecoveryStep = 'none' | 'email' | 'code' | 'password';
 
 export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [user, setUser] = useState<User | null>(null);
@@ -21,6 +22,11 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>('none');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
   const [bio, setBio] = useState('');
   const [profile, setProfile] = useState<CookProfile | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -128,6 +134,94 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+
+  const requestPasswordReset = async () => {
+    if (!supabase || busy) return;
+    setError('');
+    setMessage('');
+    const normalized = recoveryEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: requestError } = await supabase.auth.resetPasswordForEmail(normalized);
+      if (requestError) throw requestError;
+      setRecoveryEmail(normalized);
+      setRecoveryCode('');
+      setRecoveryStep('code');
+      setMessage('If this email has an account, a recovery code will arrive shortly. Check your inbox and spam folder.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not request a reset. Please try again later.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmRecoveryCode = async () => {
+    if (!supabase || busy) return;
+    setError('');
+    setMessage('');
+    if (!/^\d{6}$/.test(recoveryCode.trim())) {
+      setError('Enter the six-digit code from your email.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: recoveryEmail,
+        token: recoveryCode.trim(),
+        type: 'recovery',
+      });
+      if (verifyError) throw verifyError;
+      if (!data.session) throw new Error('Could not verify the code. Request a new one.');
+      setRecoveryCode('');
+      setRecoveryStep('password');
+      setMessage('Email verified. You can now choose a new password.');
+    } catch {
+      setError('That code is invalid or expired. Check the email and try again, or request a new code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finishPasswordReset = async () => {
+    if (!supabase || busy) return;
+    setError('');
+    setMessage('');
+    if (recoveryPassword.length < 8) {
+      setError('Your new password must have at least 8 characters.');
+      return;
+    }
+    if (recoveryPassword !== recoveryConfirm) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: recoveryPassword });
+      if (updateError) throw updateError;
+      // A reset code creates a temporary authenticated session. End it after
+      // changing the password so the user can log in with the new password.
+      const { error: signOutError } = await supabase.auth.signOut();
+      setRecoveryPassword('');
+      setRecoveryConfirm('');
+      setRecoveryCode('');
+      setPassword('');
+      setEmail(recoveryEmail);
+      setMode('login');
+      setRecoveryStep('none');
+      setMessage(signOutError
+        ? 'Password updated. You may still be signed in; log out before signing in again.'
+        : 'Password updated! Log in using your new password.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not change your password. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -256,7 +350,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           {!!message && <Text style={styles.success}>{message}</Text>}
 
-          {ready && isAuthConfigured && !user && (
+          {ready && isAuthConfigured && !user && recoveryStep === 'none' && (
             <>
               <View style={styles.tabs}>
                 <Pressable onPress={() => { setMode('register'); setError(''); setMessage(''); }} style={[styles.tab, mode === 'register' && styles.tabActive]}><Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>Register</Text></Pressable>
@@ -272,9 +366,120 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               <TextInput accessibilityLabel="Password" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="At least 8 characters" placeholderTextColor="#95837B" />
               <Pressable onPress={submit} disabled={busy} style={[styles.primary, busy && styles.disabled]}><Text style={styles.primaryText}>{busy ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Log in'}</Text></Pressable>
               {mode === 'register' && <Text style={styles.help}>You may need to confirm your email before logging in.</Text>}
+              {mode === 'login' && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Forgot password"
+                  onPress={() => {
+                    setRecoveryEmail(email);
+                    setRecoveryStep('email');
+                    setError('');
+                    setMessage('');
+                  }}
+                  style={styles.forgotButton}
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </Pressable>
+              )}
             </>
           )}
-          {ready && user && (
+
+          {ready && isAuthConfigured && recoveryStep !== 'none' && (
+            <View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setError('');
+                  setMessage('');
+                  setRecoveryStep('none');
+                  setRecoveryPassword('');
+                  setRecoveryConfirm('');
+                  setRecoveryCode('');
+                  setMode('login');
+                }}
+                style={styles.backRecovery}
+              >
+                <Text style={styles.backText}>‹ Back to login</Text>
+              </Pressable>
+              <Text style={styles.recoveryHeading}>
+                {recoveryStep === 'email' ? 'Reset your password' : recoveryStep === 'code' ? 'Check your email' : 'Choose a new password'}
+              </Text>
+              {recoveryStep === 'email' && (
+                <>
+                  <Text style={styles.recoveryNote}>Enter your account email. We'll send a one-time recovery code.</Text>
+                  <Text style={styles.label}>Email address</Text>
+                  <TextInput
+                    accessibilityLabel="Recovery email address"
+                    style={styles.input}
+                    value={recoveryEmail}
+                    onChangeText={setRecoveryEmail}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    placeholderTextColor="#95837B"
+                  />
+                  <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
+                    <Text style={styles.primaryText}>{busy ? 'Sending…' : 'Email me a reset code'}</Text>
+                  </Pressable>
+                </>
+              )}
+              {recoveryStep === 'code' && (
+                <>
+                  <Text style={styles.recoveryNote}>Enter the six-digit code sent to {recoveryEmail}. Never share this code with anyone.</Text>
+                  <Text style={styles.label}>Recovery code</Text>
+                  <TextInput
+                    accessibilityLabel="Six digit password recovery code"
+                    style={styles.input}
+                    value={recoveryCode}
+                    onChangeText={setRecoveryCode}
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="123456"
+                    placeholderTextColor="#95837B"
+                  />
+                  <Pressable accessibilityRole="button" onPress={confirmRecoveryCode} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
+                    <Text style={styles.primaryText}>{busy ? 'Verifying…' : 'Verify code'}</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={requestPasswordReset} disabled={busy} style={styles.forgotButton}>
+                    <Text style={styles.forgotText}>Resend code</Text>
+                  </Pressable>
+                </>
+              )}
+              {recoveryStep === 'password' && (
+                <>
+                  <Text style={styles.recoveryNote}>Choose a new password for your Recipe Spot account.</Text>
+                  <Text style={styles.label}>New password</Text>
+                  <TextInput
+                    accessibilityLabel="New password"
+                    style={styles.input}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    value={recoveryPassword}
+                    onChangeText={setRecoveryPassword}
+                    placeholder="At least 8 characters"
+                    placeholderTextColor="#95837B"
+                  />
+                  <Text style={styles.label}>Confirm new password</Text>
+                  <TextInput
+                    accessibilityLabel="Confirm new password"
+                    style={styles.input}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    value={recoveryConfirm}
+                    onChangeText={setRecoveryConfirm}
+                    placeholder="Repeat your new password"
+                    placeholderTextColor="#95837B"
+                  />
+                  <Pressable accessibilityRole="button" onPress={finishPasswordReset} disabled={busy} style={[styles.primary, busy && styles.disabled]}>
+                    <Text style={styles.primaryText}>{busy ? 'Updating…' : 'Save new password'}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
+          {ready && user && recoveryStep === 'none' && (
             <>
               <Pressable onPress={pickAvatar} disabled={busy} accessibilityRole="button" accessibilityLabel="Change profile photo" style={styles.avatarBox}>
                 {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : <Text style={styles.placeholderAvatar}>📷</Text>}
@@ -386,6 +591,11 @@ const styles = StyleSheet.create({
   avatarBox: { width: 122, height: 122, borderRadius: 61, alignSelf: 'center', marginTop: 5, overflow: 'hidden', backgroundColor: '#F1E7E0', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#875244' },
   avatar: { width: '100%', height: '100%' },
   placeholderAvatar: { fontSize: 49 },
+  forgotButton: { alignItems: 'center', paddingVertical: 16, marginTop: 4 },
+  forgotText: { fontSize: 14, fontWeight: '800', color: '#875244' },
+  backRecovery: { alignSelf: 'flex-start', paddingVertical: 10, marginBottom: 15 },
+  recoveryHeading: { fontSize: 20, fontWeight: '800', color: '#372A25', marginBottom: 10 },
+  recoveryNote: { fontSize: 13, color: '#8C7870', lineHeight: 20, marginBottom: 22 },
   recipesTitle: { fontSize: 20, fontWeight: '800', color: '#372A25', marginTop: 28, marginBottom: 8 },
   recipesDescription: { fontSize: 12, color: '#8C7870', lineHeight: 19, marginBottom: 16 },
   emptyRecipes: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, color: '#8C7870', fontSize: 13, lineHeight: 20 },
