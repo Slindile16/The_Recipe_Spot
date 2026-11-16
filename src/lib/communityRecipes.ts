@@ -100,3 +100,42 @@ export async function publishCommunityRecipe(recipe: PublishedRecipe, pickedPhot
   if (error) throw error;
   return fromCloud(data as CloudRow);
 }
+
+/** Replace a recipe in place (same ID). Ownership is checked by Auth and RLS. */
+export async function updateCommunityRecipe(
+  existing: CommunityRecipe,
+  changes: PublishedRecipe,
+  replacementPhoto: ImagePickerAsset | null,
+  removePhoto: boolean,
+): Promise<CommunityRecipe> {
+  if (!supabase) throw new Error('Please connect Supabase first.');
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user || user.id !== existing.ownerId) {
+    throw new Error('Only the original cook can edit this recipe.');
+  }
+  let photoPath: string | null | undefined;
+  if (replacementPhoto) photoPath = await uploadRecipePhoto(user.id, replacementPhoto);
+  else if (removePhoto) photoPath = null;
+
+  const payload = {
+    name: changes.name,
+    author: changes.author,
+    category: changes.category,
+    minutes: changes.minutes,
+    servings: changes.servings,
+    description: changes.description,
+    ingredients: changes.ingredients,
+    steps: changes.steps,
+    ...(photoPath !== undefined ? { photo_path: photoPath } : {}),
+  };
+
+  const { data, error } = await supabase.from('recipes')
+    .update(payload)
+    .eq('id', -existing.id)
+    .eq('user_id', user.id)
+    .select('id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path')
+    .single();
+  if (error) throw error;
+  if (!data) throw new Error('Recipe not found or you do not have permission to edit it.');
+  return fromCloud(data as CloudRow);
+}
