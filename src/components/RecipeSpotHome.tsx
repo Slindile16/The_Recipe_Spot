@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import RecipeVersions from './RecipeVersions';
 import MyCookbook from './MyCookbook';
-import AccountScreen from './AccountScreen';
 import { supabase, readProfile } from '../lib/supabase';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
@@ -38,6 +38,7 @@ const RECIPES: Recipe[] = [
 ];
 
 export default function RecipeSpotHome() {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category>('All');
   const [selected, setSelected] = useState<Recipe | null>(null);
@@ -46,7 +47,6 @@ export default function RecipeSpotHome() {
   const [published, setPublished] = useState<Recipe[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [cookbookOpen, setCookbookOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const [headerAvatar, setHeaderAvatar] = useState<string | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
   const bookmarkSaving = useRef(false);
@@ -72,7 +72,7 @@ export default function RecipeSpotHome() {
       });
     return () => { active = false; };
   }, [storageVersion]);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!supabase) return;
     let live = true;
     const refreshAvatar = async (userId?: string) => {
@@ -92,7 +92,7 @@ export default function RecipeSpotHome() {
       void refreshAvatar(session?.user.id);
     });
     return () => { live = false; subscription.unsubscribe(); };
-  }, []);
+  }, []));
 
   const allRecipes = useMemo(() => [...published, ...RECIPES], [published]);
 
@@ -135,17 +135,6 @@ export default function RecipeSpotHome() {
     setStep(null);
   };
 
-  // Use a dedicated screen instead of a nested Modal: web previews can fail to
-  // display a React Native Modal even while its trigger receives the tap.
-  if (accountOpen) {
-    return (
-      <AccountScreen
-        onClose={() => setAccountOpen(false)}
-        onAvatarChanged={setHeaderAvatar}
-      />
-    );
-  }
-
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="dark-content" />
@@ -154,7 +143,7 @@ export default function RecipeSpotHome() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open my profile"
-            onPress={() => setAccountOpen(true)}
+            onPress={() => router.push('/profile')}
             style={styles.avatarShortcut}
           >
             {headerAvatar
