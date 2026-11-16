@@ -94,12 +94,12 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
     setSaving(true);
     try {
       await onPublish({
-      id: Date.now(),
-      name: name.trim(), author: author.trim(), category,
-      description: description.trim(), minutes: time,
-      servings: count, ingredients: ingredientLines, steps: stepLines,
-      emoji: category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲',
-      color: '#F1D7C8',
+        id: Date.now(),
+        name: name.trim(), author: author.trim(), category,
+        description: description.trim(), minutes: time,
+        servings: count, ingredients: ingredientLines, steps: stepLines,
+        emoji: category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲',
+        color: '#F1D7C8',
       }, pickedAsset);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your recipe. Please try again.');
@@ -203,7 +203,7 @@ export default function PublishRecipeForm({ onClose, onPublish }: Props) {
 
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         <Pressable accessibilityRole="button" onPress={publish} disabled={saving} style={[styles.publishButton, saving && styles.buttonDisabled]}>
-          <Text style={styles.publishText}>{saving ? 'Saving recipe…' : 'Save my recipe →'}</Text>
+          <Text style={styles.publishText}>{saving ? 'Publishing recipe…' : 'Publish to community →'}</Text>
         </Pressable>
         <Text style={styles.footer}>
           New recipes are published to the community under your signed-in account. Online photos have a 25 MB storage limit.
