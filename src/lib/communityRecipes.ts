@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 import { decode } from 'base64-arraybuffer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isBrowserStoredPhoto, loadBrowserPhoto } from './recipePhotoStorage';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import type { PublishedRecipe } from '../components/PublishRecipeForm';
 import { supabase } from './supabase';
@@ -137,5 +139,99 @@ export async function updateCommunityRecipe(
     .single();
   if (error) throw error;
   if (!data) throw new Error('Recipe not found or you do not have permission to edit it.');
+  return fromCloud(data as CloudRow);
+}
+
+const transferKey = (userId: string) => '@recipe_spot/transferred_local_recipes/v1/' + userId;
+
+export async function transferredLocalRecipeIds(userId: string): Promise<number[]> {
+  const saved = await AsyncStorage.getItem(transferKey(userId));
+  if (!saved) return [];
+  try {
+    const ids: unknown = JSON.parse(saved);
+    return Array.isArray(ids) ? ids.filter((item): item is number => Number.isSafeInteger(item)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Voluntary one-way transfer of a device-only recipe to the community.
+ * Do NOT delete the original local recipe; users may want to keep it.
+ * Remember successful transfers per account + device to prevent accidental duplicates.
+ */
+export async function transferLocalRecipeToCommunity(recipe: PublishedRecipe): Promise<CommunityRecipe> {
+  if (!supabase) throw new Error('Connect Supabase before transferring a recipe.');
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new Error('Log in before transferring your recipe.');
+  const alreadyTransferred = await transferredLocalRecipeIds(user.id);
+  if (alreadyTransferred.includes(recipe.id)) {
+    throw new Error('This recipe was already transferred from this device to your account.');
+  }
+
+  let photoPath: string | null = null;
+  if (recipe.photoUri) {
+    const uri = recipe.photoUri;
+    let content: Blob | ArrayBuffer;
+    let type: string;
+
+    if (Platform.OS === 'web') {
+      let objectUrl: string | null = null;
+      try {
+        if (isBrowserStoredPhoto(uri)) objectUrl = await loadBrowserPhoto(uri);
+        const response = await fetch(objectUrl ?? uri);
+        if (!response.ok) throw new Error('Could not read the original recipe photo.');
+        const blob = await response.blob();
+        type = blob.type || 'image/jpeg';
+        content = blob;
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    } else {
+      const { File } = await import('expo-file-system');
+      const file = new File(uri);
+      const b64 = await file.base64();
+      content = decode(b64);
+      const lower = uri.toLowerCase();
+      type = lower.endsWith('.png') ? 'image/png' : lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    }
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(type)) {
+      throw new Error('The saved photo format is not supported for online sharing. Edit the recipe and choose a JPG, PNG or WebP photo first.');
+    }
+    const size = content instanceof ArrayBuffer ? content.byteLength : content.size;
+    if (size > 26214400) {
+      throw new Error('This photo is over the 25 MB cloud limit. Edit your recipe to choose a smaller photo before transferring.');
+    }
+    const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
+    photoPath = user.id + '/transfer-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.' + ext;
+    const { error: uploadError } = await supabase.storage.from('recipe-photos').upload(
+      photoPath, content, { contentType: type, upsert: false }
+    );
+    if (uploadError) throw uploadError;
+  }
+
+  const { data, error } = await supabase.from('recipes').insert({
+    user_id: user.id,
+    name: recipe.name,
+    author: recipe.author,
+    category: recipe.category,
+    minutes: recipe.minutes,
+    servings: recipe.servings,
+    description: recipe.description,
+    ingredients: recipe.ingredients,
+    steps: recipe.steps,
+    photo_path: photoPath,
+  }).select('id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path').single();
+  if (error) throw error;
+
+  // Cloud insert succeeded, so the local original stays untouched. If saving
+  // the transfer marker fails, still return the cloud record to the UI.
+  try {
+    await AsyncStorage.setItem(transferKey(user.id), JSON.stringify([...alreadyTransferred, recipe.id]));
+  } catch {
+    // Existing cloud recipe is still published.
+  }
   return fromCloud(data as CloudRow);
 }
