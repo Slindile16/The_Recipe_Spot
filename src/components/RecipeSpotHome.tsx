@@ -68,6 +68,9 @@ const RECIPES: Recipe[] = [
   },
 ];
 
+const amagwinyaVersions = RECIPES.filter(recipe => recipe.id === 3 || recipe.id === 5);
+const amagwinyaCard = amagwinyaVersions[0];
+
 export default function RecipeSpotHome() {
   const router = useRouter();
   const [search, setSearch] = useState('');
@@ -146,7 +149,9 @@ export default function RecipeSpotHome() {
   const results = useMemo(() => allRecipes.filter(recipe =>
     (category === 'All' || recipe.category === category) &&
     (recipe.name + ' ' + recipe.author + ' ' + recipe.description).toLowerCase().includes(search.trim().toLowerCase())
-  ), [search, category, allRecipes]);
+  ).map(recipe => amagwinyaVersions.includes(recipe) ? amagwinyaCard : recipe)
+    .filter((recipe, index, matches) => matches.indexOf(recipe) === index), [search, category, allRecipes]);
+  const showingAmagwinya = selected !== null && amagwinyaVersions.includes(selected);
 
   const toggleSaved = async (id: number) => {
     if (!storageReady || bookmarkSaving.current) return;
@@ -265,11 +270,11 @@ export default function RecipeSpotHome() {
                     : <Text style={styles.foodEmoji}>{recipe.emoji}</Text>}
                 </View>
               </Pressable>
-              <Pressable onPress={() => openRecipe(recipe)} accessibilityRole="button" accessibilityLabel={'Open recipe ' + recipe.name}>
+              <Pressable onPress={() => openRecipe(recipe)} accessibilityRole="button" accessibilityLabel={'Open recipe ' + (recipe === amagwinyaCard ? 'Amagwinya' : recipe.name)}>
                 <View style={styles.cardInner}>
-                  <Text style={styles.recipeTitle} numberOfLines={2}>{recipe.name}</Text>
-                  <Text style={styles.byline}>by {recipe.author}</Text>
-                  <Text style={styles.time}>⏱ {recipe.minutes} min</Text>
+                  <Text style={styles.recipeTitle} numberOfLines={2}>{recipe === amagwinyaCard ? 'Amagwinya' : recipe.name}</Text>
+                  <Text style={styles.byline}>{recipe === amagwinyaCard ? '2 versions' : `by ${recipe.author}`}</Text>
+                  <Text style={styles.time}>⏱ {recipe === amagwinyaCard ? '35–90' : recipe.minutes} min</Text>
                 </View>
               </Pressable>
               <Pressable onPress={() => toggleSaved(recipe.id)} style={styles.heart}
@@ -318,7 +323,25 @@ export default function RecipeSpotHome() {
                   : <Text style={styles.detailEmoji}>{selected.emoji}</Text>}
               </View>
               {!!selected.photoUri && <Text style={styles.photoTapHint}>Tap the photo to view it full size</Text>}
-              <Text style={styles.detailTitle}>{selected.name}</Text>
+              <Text style={styles.detailTitle}>{showingAmagwinya ? 'Amagwinya' : selected.name}</Text>
+              {showingAmagwinya && (
+                <>
+                  <Text style={styles.section}>One dish, different versions</Text>
+                  {amagwinyaVersions.map(version => (
+                    <Pressable
+                      key={version.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: selected === version }}
+                      onPress={() => openRecipe(version)}
+                      style={[styles.chip, selected === version && styles.chipSelected]}
+                    >
+                      <Text style={[styles.chipText, selected === version && styles.chipTextSelected]}>
+                        {version.name} · {version.author}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </>
+              )}
               <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
               {!published.some(recipe => recipe.id === selected.id) &&
