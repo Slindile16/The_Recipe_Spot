@@ -294,7 +294,15 @@ export default function RecipeSpotHome() {
               <Text style={styles.detailDescription}>{selected.description}</Text>
               {!published.some(recipe => recipe.id === selected.id) &&
                 !community.some(recipe => recipe.id === selected.id && recipe.ownerId === signedInUserId) && (
-                  <RecipeVersions key={selected.id} recipeName={selected.name} />
+                  <RecipeVersions key={selected.id} recipeName={selected.name} onCreate={() => {
+                    if (!signedIn) {
+                      closeRecipe();
+                      router.push('/profile');
+                      return;
+                    }
+                    closeRecipe();
+                    setPublishing(true);
+                  }} />
                 )}
 
               {step === null ? (
