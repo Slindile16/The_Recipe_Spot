@@ -68,7 +68,7 @@ const RECIPES: Recipe[] = [
   },
 ];
 
-const knownDishes = ['Amagwinya', 'Creamy Spinach', 'Malva Pudding', 'Peppermint Crisp Tart'];
+const knownDishes = ['Amagwinya', 'Creamy Spinach', 'Malva Pudding', 'Peppermint Crisp Tart', 'Chicken'];
 const normalizeDishName = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
