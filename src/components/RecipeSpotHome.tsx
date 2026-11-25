@@ -292,7 +292,10 @@ export default function RecipeSpotHome() {
               <Text style={styles.detailTitle}>{selected.name}</Text>
               <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
-              <RecipeVersions recipeName={selected.name} />
+              {!published.some(recipe => recipe.id === selected.id) &&
+                !community.some(recipe => recipe.id === selected.id && recipe.ownerId === signedInUserId) && (
+                  <RecipeVersions key={selected.id} recipeName={selected.name} />
+                )}
 
               {step === null ? (
                 <>
