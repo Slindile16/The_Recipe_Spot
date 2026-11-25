@@ -307,6 +307,25 @@ export default function RecipeSpotHome() {
         <Text style={styles.hero}>What are we cooking today?</Text>
         <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
 
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+          {[false, true].map(isFollowing => (
+            <Pressable key={String(isFollowing)} accessibilityRole="button"
+              accessibilityState={{ selected: followingOnly === isFollowing }}
+              style={[styles.chip, followingOnly === isFollowing && styles.chipSelected]}
+              onPress={() => {
+                if (isFollowing && !signedIn) router.push('/profile');
+                else setFollowingOnly(isFollowing);
+              }}>
+              <Text style={[styles.chipText, followingOnly === isFollowing && styles.chipTextSelected]}>
+                {isFollowing ? 'Following' : 'Discover'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {followingOnly && !!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
+        {followingOnly && !followError && followingIds.length === 0 && (
+          <Text style={styles.byline}>Follow a cook from their profile to see their recipes here.</Text>
+        )}
         <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" style={styles.publishHomeButton} onPress={() => signedIn ? setPublishing(true) : router.push('/profile')}>
           <Text style={styles.publishHomeText}>{signedIn ? '＋ Share your recipe' : '👤 Log in to share a recipe'}</Text>
         </Pressable>
@@ -357,25 +376,6 @@ export default function RecipeSpotHome() {
           </View>
         )}
 
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-          {[false, true].map(isFollowing => (
-            <Pressable key={String(isFollowing)} accessibilityRole="button"
-              accessibilityState={{ selected: followingOnly === isFollowing }}
-              style={[styles.chip, followingOnly === isFollowing && styles.chipSelected]}
-              onPress={() => {
-                if (isFollowing && !signedIn) router.push('/profile');
-                else setFollowingOnly(isFollowing);
-              }}>
-              <Text style={[styles.chipText, followingOnly === isFollowing && styles.chipTextSelected]}>
-                {isFollowing ? 'Following' : 'Discover'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        {followingOnly && !!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
-        {followingOnly && !followError && followingIds.length === 0 && (
-          <Text style={styles.byline}>Follow a cook from their profile to see their recipes here.</Text>
-        )}
         <View style={styles.grid}>
           {results.map(({ recipe, versions }) => (
             <View style={styles.card} key={recipe.id}>
