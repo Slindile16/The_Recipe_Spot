@@ -301,6 +301,10 @@ export default function RecipeSpotHome() {
             <Text style={styles.brand}>The Recipe Spot</Text>
             <Text style={styles.tagline}>One Dish. Endless Possibilities.</Text>
           </View>
+          <Pressable accessibilityRole="button" style={styles.backButton}
+            onPress={() => router.push(signedIn ? '/social' : '/profile')}>
+            <Text style={styles.backText}>Inbox</Text>
+          </Pressable>
         </View>
 
         <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
@@ -537,6 +541,16 @@ export default function RecipeSpotHome() {
                   <Text style={styles.primaryText}>
                     {signedIn ? (followingIds.includes(cook.ownerId) ? 'Unfollow' : 'Follow') : 'Sign in to follow'}
                   </Text>
+                </Pressable>
+              )}
+              {cook.ownerId !== signedInUserId && (
+                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => {
+                  setCook(null);
+                  closeRecipe();
+                  if (signedIn) router.push({ pathname: '/social', params: { cookId: cook.ownerId, name: cook.author } });
+                  else router.push('/profile');
+                }}>
+                  <Text style={styles.secondaryText}>{signedIn ? 'Message' : 'Sign in to message'}</Text>
                 </Pressable>
               )}
               {!!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
