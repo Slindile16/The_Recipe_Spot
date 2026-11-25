@@ -66,6 +66,25 @@ const RECIPES: Recipe[] = [
       "Drain on paper towel for 1 minute and serve warm."
     ],
   },
+  {
+    id: 6, name: 'Orange Malva Pudding', author: 'Auntie Nandi (Demo)',
+    category: 'Desserts', minutes: 55, servings: 6, emoji: '🍮', color: '#F1D6B9',
+    description: 'A citrus version of malva pudding with orange zest and a warm butter sauce.',
+    ingredients: [
+      '1 cup cake flour', '1 tsp bicarbonate of soda', '¾ cup sugar', '1 large egg',
+      '1 tbsp apricot jam', '1 tbsp melted butter', '1 tsp white vinegar',
+      '½ cup milk', '1 tbsp orange zest', '½ cup fresh cream',
+      '¼ cup orange juice', '¼ cup sugar for the sauce', '2 tbsp butter for the sauce',
+    ],
+    steps: [
+      'Preheat the oven to 180°C and grease a 20 cm baking dish.',
+      'Whisk the egg and ¾ cup sugar for 2 minutes. Stir in the jam, melted butter, vinegar and orange zest.',
+      'Mix the flour and bicarbonate of soda. Fold into the egg mixture alternately with the milk.',
+      'Pour into the dish and bake for 30–35 minutes, until a skewer comes out clean.',
+      'Heat the cream, orange juice, ¼ cup sugar and 2 tbsp butter over low heat. Stir for 3–4 minutes until the sugar dissolves.',
+      'Prick the hot pudding with a skewer, pour over the warm sauce and rest for 10 minutes before serving.',
+    ],
+  },
 ];
 
 const knownDishes = ['Amagwinya', 'Creamy Spinach', 'Malva Pudding', 'Peppermint Crisp Tart', 'Chicken'];
