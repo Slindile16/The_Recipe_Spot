@@ -38,7 +38,8 @@ export default function RecipeVersions({ recipeName }: { recipeName: string }) {
   const [drafts, setDrafts] = useState<typeof sampleVersions>([]);
   const [draftError, setDraftError] = useState('');
 
-  const versions = [...sampleVersions, ...drafts];
+  const showExamples = recipeName.toLowerCase().includes('malva pudding');
+  const versions = showExamples ? [...sampleVersions, ...drafts] : drafts;
   const createDraft = () => {
     if (!draftTitle.trim() || !draftCook.trim() || !draftChange.trim()) {
       setDraftError('Please complete all three fields.');
@@ -62,64 +63,63 @@ export default function RecipeVersions({ recipeName }: { recipeName: string }) {
     setDraftError('');
   };
 
-  if (!recipeName.toLowerCase().includes('malva pudding')) return null;
-
   const selected = versions.find(item => item.id === active) ?? sampleVersions[0];
   const original = sampleVersions[0];
 
   return (
     <View style={styles.wrapper}>
-      <View style={styles.headingRow}>
-        <Text style={styles.heading}>One dish, different versions</Text>
-        <Text style={styles.count}>{versions.length} versions</Text>
-      </View>
-      <Text style={styles.intro}>
-        Explore how home cooks might make the same dish their own. These are example profiles, not published or tested recipes.
-      </Text>
-      {versions.map(version => (
-        <Pressable
-          key={version.id}
-          accessibilityRole="button"
-          accessibilityLabel={'Explore ' + version.title}
-          onPress={() => { setActive(version.id); setCompare(false); }}
-          style={[styles.option, active === version.id && styles.optionSelected]}
-        >
-          <View style={styles.optionHeader}>
-            <Text style={styles.optionTitle}>{version.title}</Text>
-            <Text style={styles.radio}>{active === version.id ? '●' : '○'}</Text>
-          </View>
-          <Text style={styles.details}>by {version.cook} · {version.time}</Text>
-          <Text style={styles.description}>{version.notes}</Text>
-        </Pressable>
-      ))}
-
-      <View style={styles.focus}>
-        <Text style={styles.focusLabel}>SELECTED VERSION</Text>
-        <Text style={styles.focusTitle}>{selected.title}</Text>
-        <Text style={styles.description}>{selected.change}</Text>
-        <Pressable style={styles.compareButton} onPress={() => setCompare(value => !value)}>
-          <Text style={styles.compareText}>{compare ? 'Hide comparison' : 'Compare with the classic'}</Text>
-        </Pressable>
-        {compare && (
-          <View style={styles.compareArea}>
-            <View style={styles.compareColumn}>
-              <Text style={styles.columnTitle}>Original</Text>
-              <Text style={styles.details}>{original.cook}</Text>
-              <Text style={styles.description}>{original.change}</Text>
+      {showExamples && <>
+        <View style={styles.headingRow}>
+          <Text style={styles.heading}>One dish, different versions</Text>
+          <Text style={styles.count}>{versions.length} versions</Text>
+        </View>
+        <Text style={styles.intro}>
+          Explore how home cooks might make the same dish their own. These are example profiles, not published or tested recipes.
+        </Text>
+        {versions.map(version => (
+          <Pressable
+            key={version.id}
+            accessibilityRole="button"
+            accessibilityLabel={'Explore ' + version.title}
+            onPress={() => { setActive(version.id); setCompare(false); }}
+            style={[styles.option, active === version.id && styles.optionSelected]}
+          >
+            <View style={styles.optionHeader}>
+              <Text style={styles.optionTitle}>{version.title}</Text>
+              <Text style={styles.radio}>{active === version.id ? '●' : '○'}</Text>
             </View>
-            <View style={styles.compareColumn}>
-              <Text style={styles.columnTitle}>Selected</Text>
-              <Text style={styles.details}>{selected.cook}</Text>
-              <Text style={styles.description}>{selected.change}</Text>
+            <Text style={styles.details}>by {version.cook} · {version.time}</Text>
+            <Text style={styles.description}>{version.notes}</Text>
+          </Pressable>
+        ))}
+  
+        <View style={styles.focus}>
+          <Text style={styles.focusLabel}>SELECTED VERSION</Text>
+          <Text style={styles.focusTitle}>{selected.title}</Text>
+          <Text style={styles.description}>{selected.change}</Text>
+          <Pressable style={styles.compareButton} onPress={() => setCompare(value => !value)}>
+            <Text style={styles.compareText}>{compare ? 'Hide comparison' : 'Compare with the classic'}</Text>
+          </Pressable>
+          {compare && (
+            <View style={styles.compareArea}>
+              <View style={styles.compareColumn}>
+                <Text style={styles.columnTitle}>Original</Text>
+                <Text style={styles.details}>{original.cook}</Text>
+                <Text style={styles.description}>{original.change}</Text>
+              </View>
+              <View style={styles.compareColumn}>
+                <Text style={styles.columnTitle}>Selected</Text>
+                <Text style={styles.details}>{selected.cook}</Text>
+                <Text style={styles.description}>{selected.change}</Text>
+              </View>
             </View>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      </>}
       <View style={styles.createSection}>
         <Text style={styles.heading}>Made it your way?</Text>
-        <Text style={styles.intro}>Start a new version inspired by Gogo Mary's classic. Your draft will credit the original and won't change her recipe.</Text>
         <Pressable onPress={() => { setDraftOpen(value => !value); setDraftError(''); }} style={styles.createButton}>
-          <Text style={styles.createButtonText}>{draftOpen ? 'Cancel' : '+ My Version of This Recipe'}</Text>
+          <Text style={styles.createButtonText}>{draftOpen ? 'Cancel' : `My version of ${recipeName}`}</Text>
         </Pressable>
         {draftOpen && (
           <View style={styles.form}>
@@ -127,7 +127,7 @@ export default function RecipeVersions({ recipeName }: { recipeName: string }) {
             <TextInput
               accessibilityLabel="Version title"
               value={draftTitle} onChangeText={setDraftTitle}
-              style={styles.input} placeholder="e.g. My extra-saucy malva"
+              style={styles.input} placeholder={`My ${recipeName}`}
               placeholderTextColor="#95837B"
             />
             <Text style={styles.fieldLabel}>Your display name</Text>
@@ -150,13 +150,20 @@ export default function RecipeVersions({ recipeName }: { recipeName: string }) {
             <Pressable onPress={createDraft} style={styles.createButton}>
               <Text style={styles.createButtonText}>Save local draft</Text>
             </Pressable>
-            <Text style={styles.note}>Demo only: drafts stay in memory while this screen is open. No account, database, or public publishing is connected yet.</Text>
+            <Text style={styles.note}>Drafts are available while this recipe is open.</Text>
           </View>
         )}
       </View>
-      <Text style={styles.note}>
+      {!showExamples && drafts.map(draft => (
+        <View key={draft.id} style={styles.option}>
+          <Text style={styles.optionTitle}>{draft.title}</Text>
+          <Text style={styles.details}>by {draft.cook} · Inspired by {recipeName}</Text>
+          <Text style={styles.description}>{draft.change}</Text>
+        </View>
+      ))}
+      {showExamples && <Text style={styles.note}>
         Inspired by Gogo Mary's original Malva Pudding. Original ingredients and instructions below remain unchanged and are only for the classic demo.
-      </Text>
+      </Text>}
     </View>
   );
 }
