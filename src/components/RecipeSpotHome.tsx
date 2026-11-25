@@ -8,7 +8,7 @@ import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import { loadPublishedRecipes } from '../lib/recipeStorage';
-import { loadCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import { loadMyCommunityRecipes, loadCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import {
   Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
@@ -171,6 +171,65 @@ export default function RecipeSpotHome() {
     return () => { active = false; };
   }, []));
 
+  const [followingOnly, setFollowingOnly] = useState(false);
+  const [follows, setFollows] = useState<{ userId: string; ids: string[] } | null>(null);
+  const [followError, setFollowError] = useState('');
+  const [followBusy, setFollowBusy] = useState(false);
+  const [cook, setCook] = useState<CommunityRecipe | null>(null);
+  const [cookRecipes, setCookRecipes] = useState<CommunityRecipe[] | null>(null);
+  const [cookError, setCookError] = useState('');
+  const cookId = cook?.ownerId;
+  const followingIds = follows && follows.userId === signedInUserId ? follows.ids : [];
+  const selectedCook = selected && 'cloud' in selected ? selected as CommunityRecipe : null;
+
+  useEffect(() => {
+    if (!supabase || !signedInUserId) return;
+    let active = true;
+    setFollowError('');
+    void supabase.from('cook_follows').select('cook_id').eq('follower_id', signedInUserId)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setFollowError('Could not load followed cooks.');
+        else setFollows({ userId: signedInUserId, ids: (data ?? []).map(row => row.cook_id) });
+      });
+    return () => { active = false; };
+  }, [signedInUserId]);
+
+  useEffect(() => {
+    if (!cookId) return;
+    let active = true;
+    setCookRecipes(null);
+    setCookError('');
+    void loadMyCommunityRecipes(cookId).then(recipes => {
+      if (active) setCookRecipes(recipes);
+    }).catch(() => {
+      if (active) setCookError('Could not load this cook’s recipes.');
+    });
+    return () => { active = false; };
+  }, [cookId]);
+
+  const toggleFollow = async (ownerId: string) => {
+    if (!supabase || !signedInUserId || followBusy ||
+        !follows || follows.userId !== signedInUserId || ownerId === signedInUserId) return;
+    const wasFollowing = follows.ids.includes(ownerId);
+    setFollowBusy(true);
+    setFollowError('');
+    try {
+      const { error } = wasFollowing
+        ? await supabase.from('cook_follows').delete().eq('follower_id', signedInUserId).eq('cook_id', ownerId)
+        : await supabase.from('cook_follows').insert({ follower_id: signedInUserId, cook_id: ownerId });
+      if (error && (wasFollowing || error.code !== '23505')) throw error;
+      setFollows(current => current?.userId === signedInUserId ? {
+        userId: signedInUserId,
+        ids: wasFollowing ? current.ids.filter(id => id !== ownerId) : [...new Set([...current.ids, ownerId])],
+      } : current);
+    } catch {
+      setFollowError('Could not update your follow. Please try again.');
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
   const allRecipes = useMemo(() => [...community, ...published, ...RECIPES], [community, published]);
 
   const dishGroups = useMemo(() => {
@@ -184,11 +243,14 @@ export default function RecipeSpotHome() {
     return groups;
   }, [allRecipes]);
   const results = [...dishGroups.values()].flatMap(versions => {
-    const match = versions.find(recipe =>
+    const visibleVersions = followingOnly ? versions.filter(recipe =>
+      community.some(item => item.id === recipe.id && followingIds.includes(item.ownerId))
+    ) : versions;
+    const match = visibleVersions.find(recipe =>
       (category === 'All' || recipe.category === category) &&
       (recipe.name + ' ' + recipe.author + ' ' + recipe.description).toLowerCase().includes(search.trim().toLowerCase())
     );
-    return match ? [{ recipe: match, versions }] : [];
+    return match ? [{ recipe: match, versions: visibleVersions }] : [];
   });
   const selectedVersions = selected ? dishGroups.get(getDishKey(selected)) ?? [selected] : [];
 
@@ -295,6 +357,25 @@ export default function RecipeSpotHome() {
           </View>
         )}
 
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+          {[false, true].map(isFollowing => (
+            <Pressable key={String(isFollowing)} accessibilityRole="button"
+              accessibilityState={{ selected: followingOnly === isFollowing }}
+              style={[styles.chip, followingOnly === isFollowing && styles.chipSelected]}
+              onPress={() => {
+                if (isFollowing && !signedIn) router.push('/profile');
+                else setFollowingOnly(isFollowing);
+              }}>
+              <Text style={[styles.chipText, followingOnly === isFollowing && styles.chipTextSelected]}>
+                {isFollowing ? 'Following' : 'Discover'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {followingOnly && !!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
+        {followingOnly && !followError && followingIds.length === 0 && (
+          <Text style={styles.byline}>Follow a cook from their profile to see their recipes here.</Text>
+        )}
         <View style={styles.grid}>
           {results.map(({ recipe, versions }) => (
             <View style={styles.card} key={recipe.id}>
@@ -345,7 +426,7 @@ export default function RecipeSpotHome() {
         <PublishRecipeForm onClose={() => setPublishing(false)} onPublish={handlePublish} />
       </Modal>
 
-      <Modal visible={selected !== null} animationType="slide" onRequestClose={closeRecipe}>
+      <Modal visible={selected !== null && cook === null} animationType="slide" onRequestClose={closeRecipe}>
         {selected && (
           <SafeAreaView style={styles.root}>
             <ScrollView contentContainerStyle={styles.page}>
@@ -381,10 +462,16 @@ export default function RecipeSpotHome() {
                   ))}
                 </>
               )}
-              <Text style={styles.byline}>Recipe shared by {selected.author} · {selected.minutes} min · {selected.servings} servings</Text>
+              {selectedCook ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`View cook profile for ${selected.author}`}
+                  style={styles.backButton} onPress={() => setCook(selectedCook)}>
+                  <Text style={styles.backText}>Recipe shared by {selected.author} ›</Text>
+                </Pressable>
+              ) : <Text style={styles.byline}>Recipe shared by {selected.author}</Text>}
+              <Text style={styles.byline}>{selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
               {!published.some(recipe => recipe.id === selected.id) &&
-                !community.some(recipe => recipe.id === selected.id && recipe.ownerId === signedInUserId) && (
+                !(selectedCook !== null && selectedCook.ownerId === signedInUserId) && (
                   <RecipeVersions key={selected.id} recipeName={selected.name} onCreate={() => {
                     if (!signedIn) {
                       closeRecipe();
@@ -428,6 +515,41 @@ export default function RecipeSpotHome() {
                   <Text style={styles.disclaimer}>Prototype instructions only. Use a fully tested recipe before cooking.</Text>
                 </View>
               )}
+            </ScrollView>
+          </SafeAreaView>
+        )}
+      </Modal>
+      <Modal visible={cook !== null} animationType="slide" onRequestClose={() => setCook(null)}>
+        {cook && (
+          <SafeAreaView style={styles.root}>
+            <ScrollView contentContainerStyle={styles.page}>
+              <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => setCook(null)}>
+                <Text style={styles.backText}>‹ Back to recipe</Text>
+              </Pressable>
+              <Text style={styles.detailTitle}>{cook.author}</Text>
+              {cook.ownerId !== signedInUserId && (
+                <Pressable accessibilityRole="button" style={styles.primaryButton}
+                  disabled={followBusy || (signedIn && follows?.userId !== signedInUserId)}
+                  onPress={() => {
+                    if (signedIn) void toggleFollow(cook.ownerId);
+                    else { setCook(null); closeRecipe(); router.push('/profile'); }
+                  }}>
+                  <Text style={styles.primaryText}>
+                    {signedIn ? (followingIds.includes(cook.ownerId) ? 'Unfollow' : 'Follow') : 'Sign in to follow'}
+                  </Text>
+                </Pressable>
+              )}
+              {!!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
+              <Text style={styles.section}>Published recipes</Text>
+              {!!cookError && <Text style={styles.storageErrorText}>{cookError}</Text>}
+              {!cookRecipes && !cookError && <Text style={styles.byline}>Loading recipes…</Text>}
+              {(cookRecipes ?? [cook]).map(recipe => (
+                <Pressable key={recipe.id} accessibilityRole="button" style={styles.backButton}
+                  onPress={() => { setCook(null); openRecipe(recipe); }}>
+                  <Text style={styles.backText}>{recipe.name} ›</Text>
+                  <Text style={styles.byline}>{recipe.minutes} min</Text>
+                </Pressable>
+              ))}
             </ScrollView>
           </SafeAreaView>
         )}
