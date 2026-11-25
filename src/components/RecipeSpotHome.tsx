@@ -37,6 +37,35 @@ const RECIPES: Recipe[] = [
   {id:4,name:'Peppermint Crisp Tart',author:'Thando',category:'Baking',minutes:30,emoji:'🍰',color:'#E9DEEC',description:'A South African no-bake favourite for sharing.',servings:8,
     ingredients:['Tennis biscuits','Caramel treat','Cream','Peppermint Crisp chocolate'],
     steps:['Prepare the filling using a tested tart recipe.','Layer the biscuits and filling in a dish.','Add crushed chocolate on top.','Refrigerate until set before serving.']},
+  {
+    id: 5,
+    name: "Buttermilk Amagwinya",
+    author: "Auntie Nomsa (Demo)",
+    category: "Traditional",
+    minutes: 35,
+    emoji: "🥯",
+    color: "#F3DEC4",
+    description: "Golden amagwinya with crisp outsides and fluffy centres. This buttermilk version uses baking powder and a short rest.",
+    servings: 8,
+    ingredients: [
+      "2 cups cake flour",
+      "2 tsp baking powder",
+      "1 tbsp sugar",
+      "½ tsp salt",
+      "¾ cup buttermilk",
+      "1 large egg",
+      "750 ml sunflower oil, for frying"
+    ],
+    steps: [
+      "Mix the flour, baking powder, sugar and salt in a bowl.",
+      "Whisk the buttermilk and egg, then stir into the dry ingredients just until a soft, sticky dough forms.",
+      "Cover and rest for 10 minutes.",
+      "Heat the oil in a deep, heavy pot to 170°C. Keep the pot less than half full.",
+      "Use two spoons to lower equal portions into the oil, frying 3–4 at a time until you have 8 amagwinya.",
+      "Fry each batch for 5–6 minutes, turning halfway, until golden. Check that the centre is fluffy with no wet dough.",
+      "Drain on paper towel for 1 minute and serve warm."
+    ],
+  },
 ];
 
 export default function RecipeSpotHome() {
