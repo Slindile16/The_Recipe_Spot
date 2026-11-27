@@ -419,8 +419,7 @@ export default function RecipeSpotHome() {
 
         <View style={styles.aiCard}>
           <Text style={styles.aiTitle}>✨ Your kitchen companion</Text>
-          <Text style={styles.aiDescription}>Missing an ingredient? Our recipe-aware AI cooking assistant is coming later.</Text>
-          <Text style={styles.aiLabel}>COMING SOON</Text>
+          <Text style={styles.aiDescription}>Missing an ingredient? Open a recipe and tap “What can I use instead?” under Ingredients.</Text>
         </View>
 
         <View style={styles.sectionRow}>
@@ -659,7 +658,6 @@ const styles = StyleSheet.create({
   aiCard:{padding:20,borderRadius:18,backgroundColor:'#F5E6DE',marginBottom:30},
   aiTitle:{fontSize:17,fontWeight:'800',color:'#774739',marginBottom:8},
   aiDescription:{color:'#80675D',lineHeight:20,fontSize:13},
-  aiLabel:{marginTop:12,color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1},
   sectionRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between'},
   count:{color:C.muted,fontSize:12},
   grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
