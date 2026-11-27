@@ -235,3 +235,17 @@ export async function transferLocalRecipeToCommunity(recipe: PublishedRecipe): P
   }
   return fromCloud(data as CloudRow);
 }
+
+export async function loadBookmarkedCommunityRecipes(ids: number[]): Promise<CommunityRecipe[]> {
+  if (!supabase) return [];
+  const cloudIds = ids.filter(id => id < 0).map(id => -id);
+  const recipes: CommunityRecipe[] = [];
+  for (let offset = 0; offset < cloudIds.length; offset += 100) {
+    const { data, error } = await supabase.from('recipes').select(
+      'id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path'
+    ).in('id', cloudIds.slice(offset, offset + 100));
+    if (error) throw error;
+    recipes.push(...((data ?? []) as CloudRow[]).map(fromCloud));
+  }
+  return recipes;
+}

@@ -5,10 +5,10 @@ import MyCookbook from './MyCookbook';
 import { supabase, readProfile } from '../lib/supabase';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
-import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
+import { loadSavedRecipeIds, saveSavedRecipeIds, loadAccountBookmarks, addAccountBookmarks, removeAccountBookmark } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import { loadPublishedRecipes } from '../lib/recipeStorage';
-import { loadMyCommunityRecipes, loadCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import { loadMyCommunityRecipes, loadCommunityRecipes, loadBookmarkedCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import {
   Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
@@ -103,7 +103,7 @@ export default function RecipeSpotHome() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category>('All');
   const [selected, setSelected] = useState<Recipe | null>(null);
-  const [saved, setSaved] = useState<number[]>([]);
+  const [localSaved, setLocalSaved] = useState<number[]>([]);
   const [step, setStep] = useState<number | null>(null);
   const [published, setPublished] = useState<Recipe[]>([]);
   const [community, setCommunity] = useState<CommunityRecipe[]>([]);
@@ -128,7 +128,7 @@ export default function RecipeSpotHome() {
       .then(([recipes, bookmarked]) => {
         if (active) {
           setPublished(recipes);
-          setSaved(bookmarked);
+          setLocalSaved(bookmarked);
           setStorageReady(true);
         }
       })
@@ -230,6 +230,39 @@ export default function RecipeSpotHome() {
     }
   };
 
+  const [accountCookbook, setAccountCookbook] = useState<{
+    userId: string; ids: number[]; recipes: CommunityRecipe[];
+  } | null>(null);
+  const [bookmarkRefresh, setBookmarkRefresh] = useState(0);
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const [bookmarkNotice, setBookmarkNotice] = useState('');
+  const cloudCookbook = signedInUserId && accountCookbook?.userId === signedInUserId ? accountCookbook : null;
+  const isLocalRecipe = (id: number) => id > 0 && !RECIPES.some(recipe => recipe.id === id);
+  const saved = signedInUserId
+    ? [...(cloudCookbook?.ids ?? []), ...localSaved.filter(isLocalRecipe)]
+    : localSaved;
+  const importable = localSaved.filter(id => !isLocalRecipe(id));
+
+  useFocusEffect(useCallback(() => {
+    if (!signedInUserId) {
+      setAccountCookbook(null);
+      setBookmarkLoading(false);
+      return;
+    }
+    let active = true;
+    setBookmarkLoading(true);
+    setBookmarkError('');
+    void loadAccountBookmarks(signedInUserId).then(async ids => {
+      const recipes = await loadBookmarkedCommunityRecipes(ids);
+      if (active) setAccountCookbook({ userId: signedInUserId, ids, recipes });
+    }).catch(() => {
+      if (active) setBookmarkError('Could not sync your cookbook.');
+    }).finally(() => {
+      if (active) setBookmarkLoading(false);
+    });
+    return () => { active = false; };
+  }, [signedInUserId, bookmarkRefresh]));
+
   const allRecipes = useMemo(() => [...community, ...published, ...RECIPES], [community, published]);
 
   const dishGroups = useMemo(() => {
@@ -254,20 +287,44 @@ export default function RecipeSpotHome() {
   });
   const selectedVersions = selected ? dishGroups.get(getDishKey(selected)) ?? [selected] : [];
 
-  const toggleSaved = async (id: number) => {
-    if (!storageReady || bookmarkSaving.current) return;
+  const updateBookmarks = async (id?: number) => {
+    if (!storageReady || bookmarkSaving.current || bookmarkLoading) return;
+    const userId = signedInUserId;
+    const useAccount = userId && (id === undefined || !isLocalRecipe(id));
+    if (useAccount && !cloudCookbook) return;
+    if (id === undefined && (!useAccount || !importable.length)) return;
+
     bookmarkSaving.current = true;
     setBookmarkError('');
-    const next = saved.includes(id) ? saved.filter(item => item !== id) : [...saved, id];
+    setBookmarkNotice('');
     try {
-      await saveSavedRecipeIds(next);
-      setSaved(next);
+      if (useAccount) {
+        if (id === undefined) {
+          await addAccountBookmarks(userId, importable);
+          // Clear imported entries after the upload so a later unsave stays unsaved.
+          const remaining = localSaved.filter(bookmark => !importable.includes(bookmark));
+          await saveSavedRecipeIds(remaining);
+          setLocalSaved(remaining);
+          setBookmarkNotice('Saved recipes imported.');
+        } else if (saved.includes(id)) {
+          await removeAccountBookmark(userId, id);
+        } else {
+          await addAccountBookmarks(userId, [id]);
+        }
+        setBookmarkRefresh(version => version + 1);
+      } else if (id !== undefined) {
+        const next = localSaved.includes(id) ? localSaved.filter(item => item !== id) : [...localSaved, id];
+        await saveSavedRecipeIds(next);
+        setLocalSaved(next);
+      }
     } catch {
       setBookmarkError('Could not update your cookbook. Please try again.');
     } finally {
       bookmarkSaving.current = false;
     }
   };
+
+  const toggleSaved = (id: number) => updateBookmarks(id);
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
@@ -339,7 +396,7 @@ export default function RecipeSpotHome() {
         </View>}
         {publishNotice && <Text style={styles.publishNotice}>Your recipe is live in The Recipe Spot community and linked to your account!</Text>}
         {!!communityError && <Text style={styles.storageErrorText}>{communityError}</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => setCookbookOpen(true)} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => { setBookmarkNotice(''); setBookmarkRefresh(version => version + 1); setCookbookOpen(true); }} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
           <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} local</Text>
         </Pressable>
         {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>}
@@ -413,7 +470,10 @@ export default function RecipeSpotHome() {
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
-          recipes={allRecipes}
+          recipes={[...allRecipes, ...(cloudCookbook?.recipes ?? []).filter(recipe => !allRecipes.some(item => item.id === recipe.id))]}
+          bookmarkStatus={bookmarkLoading ? 'Syncing saved recipes…' : bookmarkError || bookmarkNotice}
+          onImport={cloudCookbook && !bookmarkLoading && importable.length ? () => { void updateBookmarks(); } : undefined}
+          onRetry={signedInUserId && bookmarkError ? () => setBookmarkRefresh(version => version + 1) : undefined}
           myRecipes={community.filter(item => item.ownerId === signedInUserId).concat(published)}
           savedIds={saved}
           onClose={() => setCookbookOpen(false)}

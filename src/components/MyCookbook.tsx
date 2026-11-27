@@ -7,13 +7,16 @@ type Props = {
   recipes: PublishedRecipe[];
   myRecipes: PublishedRecipe[];
   savedIds: number[];
+  bookmarkStatus?: string;
+  onImport?: () => void;
+  onRetry?: () => void;
   onOpen: (recipe: PublishedRecipe) => void;
   onUnsave: (id: number) => void;
   onViewPhoto: (uri: string) => void;
   onClose: () => void;
 };
 
-export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUnsave, onViewPhoto, onClose }: Props) {
+export default function MyCookbook({ recipes, myRecipes, savedIds, bookmarkStatus, onImport, onRetry, onOpen, onUnsave, onViewPhoto, onClose }: Props) {
   const [section, setSection] = useState<'saved' | 'mine'>('saved');
   const savedRecipes = recipes.filter(recipe => savedIds.includes(recipe.id));
   const current = section === 'saved' ? savedRecipes : myRecipes;
@@ -37,6 +40,17 @@ export default function MyCookbook({ recipes, myRecipes, savedIds, onOpen, onUns
           </Pressable>
         </View>
 
+        {section === 'saved' && !!bookmarkStatus && <Text accessibilityLiveRegion="polite" style={styles.description}>{bookmarkStatus}</Text>}
+        {section === 'saved' && onRetry && (
+          <Pressable accessibilityRole="button" style={styles.back} onPress={onRetry}>
+            <Text style={styles.backText}>Retry sync</Text>
+          </Pressable>
+        )}
+        {section === 'saved' && onImport && (
+          <Pressable accessibilityRole="button" style={styles.back} onPress={onImport}>
+            <Text style={styles.backText}>Import saved recipes from this device</Text>
+          </Pressable>
+        )}
         {current.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyEmoji}>{section === 'saved' ? '♡' : '🍲'}</Text>
