@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import RecipeVersions from './RecipeVersions';
+import IngredientSwap from './IngredientSwap';
 import MyCookbook from './MyCookbook';
 import { supabase, readProfile } from '../lib/supabase';
 import RecipePhoto from './RecipePhoto';
@@ -553,6 +554,10 @@ export default function RecipeSpotHome() {
                   {selected.ingredients.map((ingredient, index) => (
                     <View style={styles.ingredientRow} key={index}><Text style={styles.bullet}>•</Text><Text style={styles.ingredient}>{ingredient}</Text></View>
                   ))}
+                  <IngredientSwap key={selected.id} recipe={selected} signedIn={signedIn} onSignIn={() => {
+                    closeRecipe();
+                    router.push('/profile');
+                  }} />
                   <Text style={styles.section}>Method</Text>
                   {selected.steps.map((instruction, index) => (
                     <View style={styles.stepRow} key={index}>
