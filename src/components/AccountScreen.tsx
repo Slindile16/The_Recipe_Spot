@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import * as ExpoLinking from 'expo-linking';
 import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
@@ -17,6 +18,7 @@ type Mode = 'login' | 'register';
 type RecoveryStep = 'none' | 'email' | 'waiting' | 'password';
 
 export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>('register');
@@ -517,6 +519,10 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
           )}
           {ready && user && recoveryStep === 'none' && (
             <>
+              <Pressable accessibilityRole="button" style={styles.primary}
+                onPress={() => router.push({ pathname: '/social', params: { view: 'followers' } })}>
+                <Text style={styles.primaryText}>Followers</Text>
+              </Pressable>
               <Pressable onPress={pickAvatar} disabled={busy} accessibilityRole="button" accessibilityLabel="Change profile photo" style={styles.avatarBox}>
                 {avatarUrl ? <Image source={{ uri: avatarUrl }} style={styles.avatar} /> : <Text style={styles.placeholderAvatar}>📷</Text>}
               </Pressable>
