@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect, useRouter } from 'expo-router';
 import RecipeVersions from './RecipeVersions';
 import IngredientSwap from './IngredientSwap';
+import ExplainRecipeStep from './ExplainRecipeStep';
 import MyCookbook from './MyCookbook';
 import { supabase, readProfile } from '../lib/supabase';
 import RecipePhoto from './RecipePhoto';
@@ -557,7 +558,11 @@ export default function RecipeSpotHome() {
                   <Text style={styles.section}>Method</Text>
                   {selected.steps.map((instruction, index) => (
                     <View style={styles.stepRow} key={index}>
-                      <Text style={styles.stepNumber}>{index+1}</Text><Text style={styles.ingredient}>{instruction}</Text>
+                      <Text style={styles.stepNumber}>{index+1}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.ingredient}>{instruction}</Text>
+                        <ExplainRecipeStep key={selected.id + ':' + instruction} step={instruction} signedIn={signedIn} />
+                      </View>
                     </View>
                   ))}
                   <Pressable style={styles.primaryButton} onPress={() => setStep(0)}>
@@ -568,6 +573,7 @@ export default function RecipeSpotHome() {
                 <View style={styles.cookCard}>
                   <Text style={styles.eyebrow}>COOK WITH ME · STEP {step+1} OF {selected.steps.length}</Text>
                   <Text style={styles.cookInstruction}>{selected.steps[step]}</Text>
+                  <ExplainRecipeStep key={selected.id + ':' + step} step={selected.steps[step]} signedIn={signedIn} />
                   <View style={styles.stepButtons}>
                     <Pressable onPress={() => setStep(Math.max(0,step-1))} style={styles.secondaryButton}>
                       <Text style={styles.secondaryText}>Previous</Text>
