@@ -5,8 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 
 type Contact = { cook_id: string; full_name: string; body?: string };
-type Message = { id: number; sender_id: string; body: string };
+type Message = { id: number; sender_id: string; body: string; created_at: string };
 const pageSize = 50;
+const messageTimestamp = new Intl.DateTimeFormat('en-ZA', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
 
 export default function SocialPage() {
   const router = useRouter();
@@ -31,7 +34,7 @@ export default function SocialPage() {
 
   const readMessages = useCallback((userId: string, before?: number) => {
     if (!supabase || !peer) throw new Error('Chat is unavailable.');
-    const query = supabase.from('direct_messages').select('id, sender_id, body')
+    const query = supabase.from('direct_messages').select('id, sender_id, body, created_at')
       .or(`and(sender_id.eq.${userId},recipient_id.eq.${peer}),and(sender_id.eq.${peer},recipient_id.eq.${userId})`)
       .order('id', { ascending: false }).limit(pageSize);
     return before === undefined ? query : query.lt('id', before);
@@ -117,7 +120,7 @@ export default function SocialPage() {
     setActionError('');
     try {
       const { data, error } = await supabase.from('direct_messages')
-        .insert({ recipient_id: peer, body }).select('id, sender_id, body').single();
+        .insert({ recipient_id: peer, body }).select('id, sender_id, body, created_at').single();
       if (error) throw error;
       setDraft('');
       setMessages(previous => previous.some(message => message.id === data.id)
@@ -176,6 +179,7 @@ export default function SocialPage() {
             {[...new Map([...older, ...messages].map(message => [message.id, message])).values()].sort((a, b) => a.id - b.id).map(message => (
               <View key={message.id} style={[styles.message, message.sender_id === account && styles.mine]}>
                 <Text style={styles.body}>{message.body}</Text>
+                <Text style={styles.timestamp}>{messageTimestamp.format(new Date(message.created_at))}</Text>
               </View>
             ))}
           </>
@@ -221,6 +225,7 @@ const styles = StyleSheet.create({
   message: { alignSelf: 'flex-start', maxWidth: '85%', backgroundColor: '#F1E7DF', borderRadius: 12, padding: 12 },
   mine: { alignSelf: 'flex-end', backgroundColor: '#E8D4C6' },
   body: { color: '#32231C' },
+  timestamp: { color: '#655045', fontSize: 11, marginTop: 4, alignSelf: 'flex-end' },
   composer: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
   input: { borderWidth: 1, borderColor: '#BFA99D', color: '#32231C', borderRadius: 12, padding: 12, maxHeight: 120 },
   send: { backgroundColor: '#704B3B', borderRadius: 12, padding: 12, alignItems: 'center' },
