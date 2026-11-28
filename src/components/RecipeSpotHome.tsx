@@ -555,8 +555,8 @@ export default function RecipeSpotHome() {
                   {selected.ingredients.map((ingredient, index) => (
                     <View style={styles.ingredientRow} key={index}><Text style={styles.bullet}>•</Text><Text style={styles.ingredient}>{ingredient}</Text></View>
                   ))}
-                  <IngredientSwap key={selected.id} recipe={selected} signedIn={signedIn} />
-                  <FixRecipe key={selected.id} signedIn={signedIn} />
+                  <IngredientSwap key={`swap-${selected.id}`} recipe={selected} signedIn={signedIn} />
+                  <FixRecipe key={`fix-${selected.id}`} signedIn={signedIn} />
                   <Text style={styles.section}>Method</Text>
                   {selected.steps.map((instruction, index) => (
                     <View style={styles.stepRow} key={index}>
@@ -576,7 +576,7 @@ export default function RecipeSpotHome() {
                   <Text style={styles.eyebrow}>COOK WITH ME · STEP {step+1} OF {selected.steps.length}</Text>
                   <Text style={styles.cookInstruction}>{selected.steps[step]}</Text>
                   <ExplainRecipeStep key={selected.id + ':' + step} step={selected.steps[step]} signedIn={signedIn} />
-                  <FixRecipe key={selected.id} signedIn={signedIn} />
+                  <FixRecipe key={`fix-${selected.id}`} signedIn={signedIn} />
                   <View style={styles.stepButtons}>
                     <Pressable onPress={() => setStep(Math.max(0,step-1))} style={styles.secondaryButton}>
                       <Text style={styles.secondaryText}>Previous</Text>
