@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import UnreadDmNotice from '../components/UnreadDmNotice';
 import { StatusBar } from 'expo-status-bar';
 
 // The Recipe Spot uses real routes for Home and My Profile.
@@ -10,6 +11,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="profile" />
       </Stack>
+      <UnreadDmNotice />
       <StatusBar style="dark" />
     </>
   );

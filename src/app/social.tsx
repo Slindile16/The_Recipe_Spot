@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 
@@ -80,6 +80,11 @@ export default function SocialPage() {
             for (const message of rows ?? []) merged.set(message.id, message);
             return [...merged.values()].sort((a, b) => a.id - b.id);
           });
+          const newest = rows?.[0];
+          if (active && newest && AppState.currentState !== 'background' &&
+              (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+            await client.rpc('mark_dm_thread_read', { p_sender: peer, p_through: newest.id });
+          }
           if (active && !initialPageLoaded.current) {
             initialPageLoaded.current = true;
             setHasOlder(rows?.length === pageSize);
