@@ -7,8 +7,11 @@ import { supabase } from '../lib/supabase';
 type Contact = { cook_id: string; full_name: string; body?: string };
 type Message = { id: number; sender_id: string; body: string; created_at: string };
 const pageSize = 50;
-const messageTimestamp = new Intl.DateTimeFormat('en-ZA', {
-  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+const messageDay = new Intl.DateTimeFormat('en-ZA', {
+  day: 'numeric', month: 'short', year: 'numeric',
+});
+const messageTime = new Intl.DateTimeFormat('en-ZA', {
+  hour: '2-digit', minute: '2-digit', hour12: false,
 });
 
 export default function SocialPage() {
@@ -176,12 +179,21 @@ export default function SocialPage() {
               <Text style={styles.link}>{loadingOlder ? 'Loading…' : 'Load earlier messages'}</Text>
             </Pressable>}
             {!messages.length && !loading && !loadError && <Text style={styles.muted}>Start the conversation.</Text>}
-            {[...new Map([...older, ...messages].map(message => [message.id, message])).values()].sort((a, b) => a.id - b.id).map(message => (
-              <View key={message.id} style={[styles.message, message.sender_id === account && styles.mine]}>
-                <Text style={styles.body}>{message.body}</Text>
-                <Text style={styles.timestamp}>{messageTimestamp.format(new Date(message.created_at))}</Text>
-              </View>
-            ))}
+            {[...new Map([...older, ...messages].map(message => [message.id, message])).values()].sort((a, b) => a.id - b.id).map((message, index, thread) => {
+              const sentAt = new Date(message.created_at);
+              const day = messageDay.format(sentAt);
+              const previous = thread[index - 1];
+              const startsDay = !previous || messageDay.format(new Date(previous.created_at)) !== day;
+              return (
+                <React.Fragment key={message.id}>
+                  {startsDay && <Text accessibilityRole="header" style={styles.dayDivider}>{day}</Text>}
+                  <View style={[styles.message, message.sender_id === account && styles.mine]}>
+                    <Text style={styles.body}>{message.body}</Text>
+                    <Text style={styles.timestamp}>{messageTime.format(sentAt)}</Text>
+                  </View>
+                </React.Fragment>
+              );
+            })}
           </>
         )}
         {!!account && !peer && (
@@ -225,6 +237,7 @@ const styles = StyleSheet.create({
   message: { alignSelf: 'flex-start', maxWidth: '85%', backgroundColor: '#F1E7DF', borderRadius: 12, padding: 12 },
   mine: { alignSelf: 'flex-end', backgroundColor: '#E8D4C6' },
   body: { color: '#32231C' },
+  dayDivider: { alignSelf: 'center', color: '#655045', fontSize: 12, fontWeight: '700', marginVertical: 6 },
   timestamp: { color: '#655045', fontSize: 11, marginTop: 4, alignSelf: 'flex-end' },
   composer: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
   input: { borderWidth: 1, borderColor: '#BFA99D', color: '#32231C', borderRadius: 12, padding: 12, maxHeight: 120 },
