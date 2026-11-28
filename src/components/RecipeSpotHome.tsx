@@ -553,7 +553,8 @@ export default function RecipeSpotHome() {
                   {selected.ingredients.map((ingredient, index) => (
                     <View style={styles.ingredientRow} key={index}><Text style={styles.bullet}>•</Text><Text style={styles.ingredient}>{ingredient}</Text></View>
                   ))}
-                  <IngredientSwap key={selected.id} recipe={selected} />
+                  <IngredientSwap key={selected.id} recipe={selected} signedIn={signedIn}
+                    demoRecipeId={RECIPES.includes(selected) ? selected.id : undefined} />
                   <Text style={styles.section}>Method</Text>
                   {selected.steps.map((instruction, index) => (
                     <View style={styles.stepRow} key={index}>
