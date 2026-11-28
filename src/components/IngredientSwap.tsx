@@ -5,14 +5,18 @@ import { findIngredientSwap } from '../lib/ingredientSwaps';
 
 type Props = {
   signedIn: boolean;
-  demoRecipeId?: number;
   recipe: { name: string; category: string; ingredients: string[]; steps: string[] };
 };
 
-const demoIngredients = new Set(['2:Onion', '6:1 tbsp orange zest', '6:1 tbsp apricot jam']);
+const preservation = /\b(?:cann(?:ing|ed)|(?:water|steam)[ -]bath|shelf[ -]stable|preserv(?:e|es|ing|ation)|pickl(?:e|es|ed|ing)|cur(?:e|ed|ing)|ferment(?:ed|ing|ation)?|botulism)\b/i;
+const ingredientLine = /^[\p{L}\p{M}\p{N} .,'’()/¼½¾⅓⅔⅛⅜⅝⅞–-]{1,100}$/u;
+const dishTypes = /\b(muffins?|cupcakes?|pancakes?|waffles?|brownies?|cakes?|puddings?|bread|soups?|stews?|curr(?:y|ies)|salads?|sauces?|glazes?|tarts?|biscuits?|cookies?)\b/i;
+const categories: Record<string, string> = {
+  Baking: 'baking recipe', Meals: 'main dish', Traditional: 'traditional dish', Desserts: 'dessert',
+};
 type Suggestion = { available: boolean; substitute?: string; amount?: string; note?: string };
 
-export default function IngredientSwap({ recipe, signedIn, demoRecipeId }: Props) {
+export default function IngredientSwap({ recipe, signedIn }: Props) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const swap = chosen === null ? null : findIngredientSwap(recipe, recipe.ingredients[chosen]);
@@ -20,8 +24,10 @@ export default function IngredientSwap({ recipe, signedIn, demoRecipeId }: Props
   const [loading, setLoading] = useState(false);
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [error, setError] = useState('');
-  const demoId = chosen === null ? '' : `${demoRecipeId}:${recipe.ingredients[chosen]}`;
-  const canAsk = !swap && demoIngredients.has(demoId);
+  const ingredient = chosen === null ? '' : recipe.ingredients[chosen].trim();
+  const preservationRecipe = preservation.test([recipe.name, ...recipe.ingredients, ...recipe.steps].join(' '));
+  const canAsk = !swap && !preservationRecipe && ingredientLine.test(ingredient);
+  const dishType = recipe.name.match(dishTypes)?.[0].toLowerCase() ?? categories[recipe.category] ?? 'recipe';
 
   async function ask() {
     if (!supabase || !signedIn || !canAsk || loading) return;
@@ -29,7 +35,7 @@ export default function IngredientSwap({ recipe, signedIn, demoRecipeId }: Props
     setSuggestion(null);
     setError('');
     try {
-      const { data, error: requestError } = await supabase.functions.invoke<Suggestion>('gemini-demo-swap', { body: { demoId } });
+      const { data, error: requestError } = await supabase.functions.invoke<Suggestion>('gemini-demo-swap', { body: { ingredient, dishType } });
       if (requestError) {
         const details = await requestError.context?.json?.().catch(() => null);
         throw new Error(typeof details?.error === 'string' ? details.error : 'Ask AI is temporarily unavailable.');
@@ -59,18 +65,23 @@ export default function IngredientSwap({ recipe, signedIn, demoRecipeId }: Props
             </Pressable>
           ))}
           {chosen !== null && <View accessibilityLiveRegion="polite" style={styles.result}>
-            {swap ? <>
+            {preservationRecipe ? (
+              <Text style={styles.body}>Ingredient swaps aren’t available here. Follow the tested recipe as written.</Text>
+            ) : swap ? <>
               <Text style={styles.action}>Use {swap.substitute}</Text>
               <Text style={styles.body}>{swap.amount}</Text>
               <Text style={styles.body}>{swap.note}</Text>
             </> : (
               <>
                 {!suggestion && !loading && <Text style={styles.body}>No built-in swap for this ingredient yet.</Text>}
-                {canAsk && !signedIn && <Text style={styles.body}>Sign in to try Ask AI on this demo recipe.</Text>}
+                {canAsk && !signedIn && <Text style={styles.body}>Sign in to use Ask AI.</Text>}
                 {canAsk && signedIn && !suggestion && (
-                  <Pressable accessibilityRole="button" disabled={loading} style={styles.option} onPress={() => void ask()}>
-                    <Text style={styles.action}>{loading ? 'Asking Gemini…' : 'Ask AI'}</Text>
-                  </Pressable>
+                  <>
+                    <Text style={styles.body}>Ask AI sends this ingredient, its amount and the dish type to Google.</Text>
+                    <Pressable accessibilityRole="button" disabled={loading} style={styles.option} onPress={() => void ask()}>
+                      <Text style={styles.action}>{loading ? 'Asking Gemini…' : 'Ask AI'}</Text>
+                    </Pressable>
+                  </>
                 )}
                 {!!error && <Text style={styles.body}>{error}</Text>}
                 {canAsk && signedIn && suggestion && (suggestion.available ? <>
