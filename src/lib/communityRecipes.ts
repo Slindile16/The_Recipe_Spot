@@ -17,8 +17,8 @@ export type CommunityRecipe = PublishedRecipe & { ownerId: string; cloud: true }
 const emojiFor = (category: PublishedRecipe['category']) =>
   category === 'Baking' ? '🧁' : category === 'Desserts' ? '🍮' : category === 'Traditional' ? '🥘' : '🍲';
 
-// Cloud IDs are negative so they cannot collide with positive locally saved
-// recipes or the four positive demo IDs. This keeps saved-heart IDs stable.
+// Cloud IDs are negative so they cannot collide with positive device recipes
+// or retired sample IDs. This keeps saved-heart IDs stable.
 function fromCloud(row: CloudRow): CommunityRecipe {
   const publicPhoto = row.photo_path && supabase
     ? supabase.storage.from('recipe-photos').getPublicUrl(row.photo_path).data.publicUrl
@@ -33,22 +33,68 @@ function fromCloud(row: CloudRow): CommunityRecipe {
   };
 }
 
-export async function loadCommunityRecipes(): Promise<CommunityRecipe[]> {
+export const COMMUNITY_PAGE_SIZE = 40;
+
+export async function loadCommunityRecipes(beforeId?: number): Promise<CommunityRecipe[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase.from('recipes').select(
+  let query = supabase.from('recipes').select(
     'id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path'
-  ).order('created_at', { ascending: false }).limit(200);
+  ).order('id', { ascending: false }).limit(COMMUNITY_PAGE_SIZE);
+  if (beforeId !== undefined) query = query.lt('id', -beforeId);
+  const { data, error } = await query;
   if (error) throw error;
   return ((data ?? []) as CloudRow[]).map(fromCloud);
 }
 
-export async function loadMyCommunityRecipes(userId: string): Promise<CommunityRecipe[]> {
-  if (!supabase) return [];
+export async function loadCommunityRecipe(recipeId: number): Promise<CommunityRecipe | null> {
+  if (!supabase) throw new Error('Online recipes are unavailable right now.');
+  if (!Number.isSafeInteger(recipeId) || recipeId >= 0) throw new Error('This recipe link is invalid.');
   const { data, error } = await supabase.from('recipes').select(
     'id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path'
-  ).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
+  ).eq('id', -recipeId).maybeSingle();
   if (error) throw error;
-  return ((data ?? []) as CloudRow[]).map(fromCloud);
+  return data ? fromCloud(data as CloudRow) : null;
+}
+
+export async function loadMyCommunityRecipes(userId: string): Promise<CommunityRecipe[]> {
+  if (!supabase) return [];
+  const recipes: CommunityRecipe[] = [];
+  let before: number | undefined;
+  while (true) {
+    let query = supabase.from('recipes').select(
+      'id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path'
+    ).eq('user_id', userId).order('id', { ascending: false }).limit(100);
+    if (before !== undefined) query = query.lt('id', before);
+    const { data, error } = await query;
+    if (error) throw error;
+    const rows = (data ?? []) as CloudRow[];
+    recipes.push(...rows.map(fromCloud));
+    if (rows.length < 100) return recipes;
+    before = rows[rows.length - 1].id;
+  }
+}
+
+export async function deleteCommunityRecipe(recipe: CommunityRecipe): Promise<void> {
+  if (!supabase) throw new Error('Online recipes are unavailable.');
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user || user.id !== recipe.ownerId) throw new Error('Only the original cook can delete this recipe.');
+  const { data, error } = await supabase.from('recipes').delete().eq('id', -recipe.id)
+    .eq('user_id', user.id).select('id,photo_path').maybeSingle();
+  if (error) throw new Error('Could not delete the recipe. Please retry.');
+  // A previous attempt may have succeeded before its response was lost.
+  if (data?.photo_path) await removeUploadedPhoto('recipe-photos', data.photo_path);
+}
+
+/** Failed removals are retried by the server cleanup queue. */
+export async function removeUploadedPhoto(bucket: 'avatars' | 'recipe-photos', path: string): Promise<void> {
+  if (!supabase) return;
+  try { await supabase.storage.from(bucket).remove([path]); } catch { /* Scheduled cleanup retries. */ }
+}
+
+export async function trackUploadedPhoto(bucket: 'avatars' | 'recipe-photos', path: string): Promise<void> {
+  if (!supabase) throw new Error('Photo storage is unavailable.');
+  const { error } = await supabase.rpc('queue_uploaded_photo', { p_bucket: bucket, p_path: path });
+  if (error) { await removeUploadedPhoto(bucket, path); throw new Error('Could not prepare the photo. Please retry.'); }
 }
 
 async function uploadRecipePhoto(userId: string, asset: ImagePickerAsset): Promise<string> {
@@ -78,6 +124,7 @@ async function uploadRecipePhoto(userId: string, asset: ImagePickerAsset): Promi
     path, file, { contentType: type, upsert: false }
   );
   if (error) throw error;
+  await trackUploadedPhoto('recipe-photos', path);
   return path;
 }
 
@@ -99,7 +146,10 @@ export async function publishCommunityRecipe(recipe: PublishedRecipe, pickedPhot
     steps: recipe.steps,
     photo_path: photoPath,
   }).select('id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path').single();
-  if (error) throw error;
+  if (error) {
+    // A lost response may follow a committed insert. The queued cleanup checks references.
+    throw error;
+  }
   return fromCloud(data as CloudRow);
 }
 
@@ -137,7 +187,9 @@ export async function updateCommunityRecipe(
     .eq('user_id', user.id)
     .select('id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path')
     .single();
-  if (error) throw error;
+  if (error) {
+    throw error;
+  }
   if (!data) throw new Error('Recipe not found or you do not have permission to edit it.');
   return fromCloud(data as CloudRow);
 }
@@ -210,6 +262,7 @@ export async function transferLocalRecipeToCommunity(recipe: PublishedRecipe): P
       photoPath, content, { contentType: type, upsert: false }
     );
     if (uploadError) throw uploadError;
+    await trackUploadedPhoto('recipe-photos', photoPath);
   }
 
   const { data, error } = await supabase.from('recipes').insert({
@@ -224,7 +277,9 @@ export async function transferLocalRecipeToCommunity(recipe: PublishedRecipe): P
     steps: recipe.steps,
     photo_path: photoPath,
   }).select('id,user_id,name,author,category,minutes,servings,description,ingredients,steps,photo_path').single();
-  if (error) throw error;
+  if (error) {
+    throw error;
+  }
 
   // Cloud insert succeeded, so the local original stays untouched. If saving
   // the transfer marker fails, still return the cloud record to the UI.

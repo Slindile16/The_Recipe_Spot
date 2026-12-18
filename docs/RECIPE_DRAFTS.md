@@ -1,0 +1,15 @@
+# Recipe drafts and sharing connectivity
+
+Choose **Share a recipe** on Home, fill in any part of the form, then **Save draft**. Required fields are only enforced when publishing. Guests can save drafts too. Find them through **Recipe drafts · Continue writing** on Home, `/drafts`, or the Profile shortcut. Open a draft to continue, save it again to update it, or use its confirmed Delete draft action.
+
+Drafts are device/browser storage, not community recipes and not account-synced. They are visible to anyone using the app on that device, survive sign-out/account changes, and are not removed by online account deletion. Removing the app, clearing its storage or clearing browser site data can remove drafts. Changes are saved with Save draft or before a new recipe is shared; merely closing an edited form does not save new changes.
+
+Each draft has a separate AsyncStorage key with raw input strings, so incomplete numbers, empty fields and line breaks survive reopening. Photos use the existing native document directory or browser IndexedDB, not base64 in JSON or a temporary picker URI. Replacing/deleting a saved photo cleans up the app-owned copy after the draft write succeeds. A failed draft write preserves the previous draft. These copies never remove the original photo-library image.
+
+Sharing first saves a durable draft, then shows **Checking your connection…**. Expo Network checks device state and a read-only probe checks the configured Recipe Spot backend (3-second device-state bound and 8-second probe timeout). Known offline, unreachable backend, server errors and configuration failures have different messages. Offline failures keep the draft and offer **Try again**. A connection change never starts an automatic upload.
+
+During upload the form shows **Sharing your recipe…**, with a spinner and disabled action/input controls. A pending marker is written before a cloud write; the UI stops waiting after 60 seconds. A timed-out request can still reach the server. If the result is uncertain, the saved draft asks the cook to check My Recipes and explicitly allow another attempt, instead of blindly retrying and creating duplicates. Successful sharing removes the draft/photo; a completion marker can hide a draft if removal fails. If device storage fails during both cleanup attempts, the pending marker remains for manual review. The backend does not yet supply an idempotency key for a definitive retry guarantee.
+
+No database migration or Edge Function is added for drafts. Existing cloud publishing still needs the release backend setup described in `RELEASE.md`.
+
+Verify on Android, iOS and web: save a partial recipe with a photo, reload/restart, reopen offline, replace/remove the photo, save updates, delete one of multiple drafts, and simulate storage failure. Reconnect, sign in and publish. Test airplane mode, Wi-Fi without internet, a server error, and a dropped connection during sharing. Confirm no automatic publish on reconnect and no draft appears in discovery. Automated storage/connectivity cases run with `npm test`; native photo persistence still needs device acceptance testing.

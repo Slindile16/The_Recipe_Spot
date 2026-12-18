@@ -8,8 +8,8 @@ The Recipe Spot now uses a dedicated Supabase project for community recipes:
 - New recipe photos are uploaded to the public `recipe-photos` bucket in a folder named for the cook's account ID.
 - Uploaded images are limited to 25 MB per photo by this bucket. Earlier demo images remain locally stored without an app-set cap.
 - New online recipe IDs are converted to negative IDs in the app so they cannot collide with old positive local/demo recipe IDs or bookmarks.
-- The four original demo recipes and older locally published recipes remain on the device/browser; **older local recipes are not automatically uploaded or attributed to a logged-in account.**
-- My Cookbook saved-heart IDs are still local to the device/browser and are not user-account synced yet.
+- Built-in sample recipes have been removed. Older locally published recipes remain on the device/browser; **older local recipes are not automatically uploaded or attributed to a logged-in account.**
+- My Cookbook syncs saved community recipe IDs to the signed-in account. Retired sample bookmarks (IDs 1–6) are ignored. Older device bookmarks can be explicitly imported; bookmarks for device-only recipes stay local.
 
 Security: RLS is enabled on recipes; anyone can read them, only the signed-in owner can create/edit/delete their own. Photo uploads are restricted to each authenticated user's own folder. The recipe photo bucket is PUBLIC because community recipes are public. Never upload private documents or confidential photos.
 
@@ -36,4 +36,4 @@ Test registration/login first. Then from the home screen, choose Share your reci
 
 If an upload fails, the form displays the error and you can retry. For a photo in an unsupported format, use JPG, PNG or WebP.
 
-Before production: enable leaked-password protection where available, implement user reporting and moderation, validate all user content, implement photo cleanup and deletion workflows, pagination and cloud bookmark synchronization. Supabase advisories currently flag leaked-password protection as disabled: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection.
+The release update adds reports, blocking, server-side recipe-array validation, confirmed deletion, queued photo cleanup and cursor-based discovery pagination. Apply its migration and deploy the functions before shipping the updated client. See [release instructions](RELEASE.md). Before production, verify password protection settings, the operator moderation workflow, actual cleanup scheduling and bookmark synchronization on two devices. Review current password protection guidance: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection.

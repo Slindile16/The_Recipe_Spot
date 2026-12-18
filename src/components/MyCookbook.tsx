@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { PublishedRecipe } from './PublishRecipeForm';
 import RecipePhoto from './RecipePhoto';
 
@@ -29,7 +30,7 @@ export default function MyCookbook({ recipes, myRecipes, savedIds, bookmarkStatu
         </Pressable>
         <Text style={styles.eyebrow}>YOUR KITCHEN COLLECTION</Text>
         <Text style={styles.heading}>My Cookbook 📖</Text>
-        <Text style={styles.description}>Keep favourite recipes close and revisit the dishes you've created.</Text>
+        <Text style={styles.description}>Keep favourite recipes close and revisit your own creations.</Text>
 
         <View style={styles.tabs}>
           <Pressable accessibilityRole="button" onPress={() => setSection('saved')} style={[styles.tab, section === 'saved' && styles.activeTab]}>
@@ -55,7 +56,7 @@ export default function MyCookbook({ recipes, myRecipes, savedIds, bookmarkStatu
           <View style={styles.empty}>
             <Text style={styles.emptyEmoji}>{section === 'saved' ? '♡' : '🍲'}</Text>
             <Text style={styles.emptyTitle}>{section === 'saved' ? 'Your cookbook is waiting' : 'Your kitchen stories start here'}</Text>
-            <Text style={styles.emptySubtitle}>{section === 'saved' ? 'Tap the heart on any recipe to save it here.' : 'Recipes you publish on this device will show up here.'}</Text>
+            <Text style={styles.emptySubtitle}>{section === 'saved' ? 'Tap the heart on any recipe to save it here.' : 'Recipes you publish from your account and earlier recipes on this device will show up here.'}</Text>
           </View>
         ) : current.map(recipe => (
           <View style={styles.recipeRow} key={recipe.id}>
@@ -85,7 +86,7 @@ export default function MyCookbook({ recipes, myRecipes, savedIds, bookmarkStatu
           </View>
         ))}
 
-        <Text style={styles.note}>Your collection is stored only on this device or browser. Clearing app data may delete it, and it does not sync between devices yet.</Text>
+        <Text style={styles.note}>Saved community recipes sync with your account when signed in. Earlier device-only recipes stay on this device. Use “Import saved recipes from this device” when offered to add older bookmarks to your account.</Text>
       </ScrollView>
     </SafeAreaView>
   );

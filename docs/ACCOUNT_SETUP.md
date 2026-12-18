@@ -44,8 +44,8 @@ npx expo start --clear
 4. Open your profile, tap the profile image to choose a photo, write a short bio and save.
 5. Log out and back in. Your profile photo and details should still be there.
 
-**Current limitations:** recipe publishing, My Cookbook bookmarks and recipe photos are still stored locally on each device/browser. They are *not yet linked to logged-in user IDs or synced between devices*. Other cooks' profile pages and cloud-shared recipes are future work. The app does not store passwords locally.
+Community recipes, profile details and account bookmarks now sync through Supabase. Public cook profiles, follows and messaging are implemented. Earlier device-only recipes remain local until explicitly uploaded. The app persists the sign-in session, and does not save the password entered into the login form.
 
 ## Before launch
 
-Add password reset, stricter input validation, account deletion, rate limits/bot protections, user reporting/moderation, privacy information and automated tests. Confirm the storage and profile policies pass a Supabase security review.
+Password recovery, deletion confirmations, reports/blocking, privacy information and handler tests are implemented. Deploy the release migration/functions, assign a moderation operator, verify email delivery/redirects, and test the storage/profile/blocking policies with separate accounts. See [release instructions](RELEASE.md) for deployment dependencies and outstanding acceptance checks.

@@ -1,17 +1,21 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ExpoLinking from 'expo-linking';
 import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import type { User } from '@supabase/supabase-js';
 import { CookProfile, isAuthConfigured, readProfile, supabase } from '../lib/supabase';
-import { loadMyCommunityRecipes, updateCommunityRecipe, transferLocalRecipeToCommunity, transferredLocalRecipeIds, type CommunityRecipe } from '../lib/communityRecipes';
+import { deleteCommunityRecipe, loadMyCommunityRecipes, trackUploadedPhoto, updateCommunityRecipe, transferLocalRecipeToCommunity, transferredLocalRecipeIds, type CommunityRecipe } from '../lib/communityRecipes';
 import { loadPublishedRecipes, savePublishedRecipes } from '../lib/recipeStorage';
-import { keepRecipePhoto } from '../lib/recipePhotoStorage';
+import { keepRecipePhoto, removeKeptRecipePhoto } from '../lib/recipePhotoStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import RecipePhoto from './RecipePhoto';
 import FullPhotoViewer from './FullPhotoViewer';
+import DeleteConfirmation from './DeleteConfirmation';
+import BlockedCooks from './BlockedCooks';
+import { loadSavedRecipeIds, saveSavedRecipeIds } from '../lib/cookbookStorage';
 
 type Props = { onClose: () => void; onAvatarChanged?: (url: string | null) => void };
 type Mode = 'login' | 'register';
@@ -20,7 +24,9 @@ type RecoveryStep = 'none' | 'email' | 'waiting' | 'password';
 export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(!isAuthConfigured);
+  const currentUserId = useRef<string | null>(null);
+  const userId = user?.id;
   const [mode, setMode] = useState<Mode>('register');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -49,9 +55,10 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   // When the user follows it, Supabase returns a short-lived recovery session
   // in the redirect URL. The session is required before changing a password.
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let active = true;
-    const useRecoveryLink = async (url: string | null) => {
+    const handleRecoveryLink = async (url: string | null | undefined) => {
       if (!active || !url) return;
       const query = url.split('?')[1]?.split('#')[0] ?? '';
       const hash = url.split('#')[1] ?? '';
@@ -66,7 +73,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
         return;
       }
       try {
-        const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
+        const { error: sessionError } = await client.auth.setSession({ access_token, refresh_token });
         if (sessionError) throw sessionError;
         if (!active) return;
         setRecoveryStep('password');
@@ -81,53 +88,74 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
       }
     };
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      void useRecoveryLink(window.location.href);
+      void handleRecoveryLink(window.location.href);
     } else {
-      void Linking.getInitialURL().then(useRecoveryLink);
+      void Linking.getInitialURL().then(handleRecoveryLink);
     }
-    const subscription = Linking.addEventListener('url', event => { void useRecoveryLink(event.url); });
+    const subscription = Linking.addEventListener('url', event => { void handleRecoveryLink(event.url); });
     return () => { active = false; subscription.remove(); };
   }, []);
 
-  const loadProfile = useCallback(async (id: string) => {
-    if (!supabase) return;
-    try {
-      const item = await readProfile(id);
-      setProfile(item);
-      setBio(item?.bio ?? '');
-      if (item?.avatar_path) {
-        const { data } = supabase.storage.from('avatars').getPublicUrl(item.avatar_path);
-        const nextAvatar = data.publicUrl + '?v=' + encodeURIComponent(item.avatar_path);
-        setAvatarUrl(nextAvatar);
-        onAvatarChanged?.(nextAvatar);
-      } else {
-        setAvatarUrl(null);
-        onAvatarChanged?.(null);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load profile.');
-    }
+  const applyProfile = useCallback((item: CookProfile | null) => {
+    setProfile(item);
+    setBio(item?.bio ?? '');
+    const nextAvatar = item?.avatar_path && supabase
+      ? supabase.storage.from('avatars').getPublicUrl(item.avatar_path).data.publicUrl
+        + '?v=' + encodeURIComponent(item.avatar_path)
+      : null;
+    setAvatarUrl(nextAvatar);
+    onAvatarChanged?.(nextAvatar);
   }, [onAvatarChanged]);
 
+  const loadProfile = useCallback(async (id: string) => {
+    try {
+      const item = await readProfile(id);
+      if (currentUserId.current === id) applyProfile(item);
+    } catch (cause) {
+      if (currentUserId.current === id) setError(cause instanceof Error ? cause.message : 'Could not load profile.');
+    }
+  }, [applyProfile]);
+
   useEffect(() => {
-    if (!supabase) { setReady(true); return; }
+    if (!supabase) return;
     let live = true;
+    const applyUser = (next: User | null) => {
+      if (!live) return;
+      if (currentUserId.current !== (next?.id ?? null)) {
+        currentUserId.current = next?.id ?? null;
+        setProfile(null);
+        setAvatarUrl(null);
+        setBio('');
+        setMyRecipes([]);
+        setTransferredLocalIds([]);
+        onAvatarChanged?.(null);
+      }
+      setUser(next);
+      setReady(true);
+    };
     supabase.auth.getSession().then(({ data, error }) => {
       if (!live) return;
       if (error) setError(error.message);
-      setUser(data.session?.user ?? null);
-      setReady(true);
+      applyUser(data.session?.user ?? null);
+    }).catch(() => {
+      if (live) { setError('Could not check your account. Please try again.'); setReady(true); }
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (live) setUser(session?.user ?? null);
+      applyUser(session?.user ?? null);
     });
     return () => { live = false; subscription.unsubscribe(); };
-  }, []);
+  }, [onAvatarChanged]);
 
   useEffect(() => {
-    if (user) void loadProfile(user.id);
-    else { setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null); setMyRecipes([]); setTransferredLocalIds([]); }
-  }, [user?.id, loadProfile]);
+    if (!userId) return;
+    let active = true;
+    void readProfile(userId).then(item => {
+      if (active) applyProfile(item);
+    }).catch(cause => {
+      if (active) setError(cause instanceof Error ? cause.message : 'Could not load profile.');
+    });
+    return () => { active = false; };
+  }, [userId, applyProfile]);
 
   useEffect(() => {
     let active = true;
@@ -140,24 +168,24 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let active = true;
-    loadMyCommunityRecipes(user.id).then(items => {
+    loadMyCommunityRecipes(userId).then(items => {
       if (active) { setMyRecipes(items); setRecipesError(''); }
     }).catch(() => {
       if (active) setRecipesError('Your online recipes could not be loaded right now.');
     });
     return () => { active = false; };
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let active = true;
-    transferredLocalRecipeIds(user.id).then(ids => {
+    transferredLocalRecipeIds(userId).then(ids => {
       if (active) setTransferredLocalIds(ids);
     }).catch(() => {});
     return () => { active = false; };
-  }, [user?.id]);
+  }, [userId]);
 
   const transferLocalRecipe = async (recipe: PublishedRecipe) => {
     if (!user || transferringId !== null || transferredLocalIds.includes(recipe.id)) return;
@@ -319,8 +347,9 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
         path, decode(asset.base64), { contentType: asset.mimeType ?? 'image/jpeg', upsert: false }
       );
       if (uploadError) throw uploadError;
+      await trackUploadedPhoto('avatars', path);
       const { error: updateError } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
-      if (updateError) throw updateError;
+      if (updateError) throw updateError; // Queued cleanup checks whether the save committed.
       await loadProfile(user.id);
       setMessage('Your profile photo is updated!');
     } catch (cause) {
@@ -372,6 +401,9 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
             }
             const next = current.map(item => item.id === original.id ? updated : item);
             await savePublishedRecipes(next);
+            if (original.photoUri && original.photoUri !== newPhotoUri && !next.some(item => item.photoUri === original.photoUri)) {
+              await removeKeptRecipePhoto(original.photoUri);
+            }
             setLocalRecipes(next);
             setEditingLocalRecipe(null);
             setMessage('Your locally saved recipe was updated! It is still private to this device.');
@@ -393,7 +425,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
           {!isAuthConfigured && (
             <View style={styles.notice}>
               <Text style={styles.noticeTitle}>Account setup is not connected yet</Text>
-              <Text style={styles.noticeText}>Create a separate Supabase project for The Recipe Spot, apply the included migration, and add its URL and publishable key to your local .env.local file. We have not connected this app to another project's users.</Text>
+              <Text style={styles.noticeText}>Online accounts are temporarily unavailable. Please try again later.</Text>
             </View>
           )}
           {!ready && <ActivityIndicator color="#875244" />}
@@ -455,7 +487,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               </Text>
               {recoveryStep === 'email' && (
                 <>
-                  <Text style={styles.recoveryNote}>Enter your account email. We'll send you a secure password reset link.</Text>
+                  <Text style={styles.recoveryNote}>Enter your account email. We will send you a secure password reset link.</Text>
                   <Text style={styles.label}>Email address</Text>
                   <TextInput
                     accessibilityLabel="Recovery email address"
@@ -537,7 +569,7 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
               <Text style={styles.email}>Email: {user.email}</Text>
               <Pressable onPress={saveProfile} disabled={busy} style={[styles.primary, busy && styles.disabled]}><Text style={styles.primaryText}>{busy ? 'Saving…' : 'Save profile'}</Text></Pressable>
               <Text style={styles.recipesTitle}>My Recipes · {myRecipes.length + localRecipes.length}</Text>
-              <Text style={styles.recipesDescription}>Manage the recipes you've shared online and the earlier recipes saved on this device.</Text>
+              <Text style={styles.recipesDescription}>Manage your online recipes and the earlier recipes saved on this device.</Text>
               {!!recipesError && <Text style={styles.error}>{recipesError}</Text>}
               {myRecipes.length === 0 && localRecipes.length === 0 && <Text style={styles.emptyRecipes}>No community recipes yet. Share your first one from the home screen! 🍲</Text>}
               {myRecipes.map(recipe => (
@@ -569,6 +601,13 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                       {recipe.steps.map((instruction, index) => <Text key={index} style={styles.recipeLine}>{index + 1}. {instruction}</Text>)}
                     </View>
                   )}
+                  <DeleteConfirmation label={`Delete recipe ${recipe.name}`}
+                    description="This removes your published recipe and its saved bookmarks. Its photo will also be removed."
+                    onDelete={async () => {
+                      await deleteCommunityRecipe(recipe);
+                      setMyRecipes(current => current.filter(item => item.id !== recipe.id));
+                      setMessage('Recipe deleted.');
+                    }} />
                 </View>
               ))}
               {localRecipes.length > 0 && (
@@ -599,14 +638,53 @@ export default function AccountScreen({ onClose, onAvatarChanged }: Props) {
                       >
                         <Text style={styles.editRecipeText}>✎ Edit recipe</Text>
                       </Pressable>
+                      <DeleteConfirmation label={`Delete local recipe ${recipe.name}`}
+                        description="This removes the recipe from this device. An uploaded community copy is managed separately."
+                        onDelete={async () => {
+                          const current = await loadPublishedRecipes();
+                          await savePublishedRecipes(current.filter(item => item.id !== recipe.id));
+                          const bookmarks = await loadSavedRecipeIds();
+                          await saveSavedRecipeIds(bookmarks.filter(id => id !== recipe.id));
+                          if (recipe.photoUri && !current.some(item => item.id !== recipe.id && item.photoUri === recipe.photoUri)) {
+                            await removeKeptRecipePhoto(recipe.photoUri);
+                          }
+                          setLocalRecipes(current.filter(item => item.id !== recipe.id));
+                          setMessage('Device recipe deleted.');
+                        }} />
                     </View>
                   ))}
                 </View>
               )}
               <Pressable onPress={signOut} disabled={busy} style={styles.secondary}><Text style={styles.secondaryText}>Log out</Text></Pressable>
+              <BlockedCooks key={user.id} accountId={user.id} />
+              <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => router.push('/drafts')}>
+                <Text style={styles.secondaryText}>Recipe drafts on this device</Text>
+              </Pressable>
+              <DeleteConfirmation key={'delete-' + user.id} label="Delete account" passwordRequired
+                description="This removes your account, profile, community recipes, messages, follows, account bookmarks and uploaded photos. Device-only recipes stay on this device."
+                onDelete={async currentPassword => {
+                  if (!supabase) throw new Error('Sign in again to delete your account.');
+                  const deletingId = user.id;
+                  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+                  if (sessionError || sessionData.session?.user.id !== deletingId) {
+                    throw new Error('Your account changed. Reopen your profile before deleting it.');
+                  }
+                  const { data, error } = await supabase.functions.invoke('delete-account', {
+                    headers: { Authorization: 'Bearer ' + sessionData.session.access_token },
+                    body: { password: currentPassword, confirmation: 'DELETE' },
+                  });
+                  if (error || !data?.deleted) throw new Error('Account deletion could not finish. Check your current password and connection, then retry. Some photos may already be removed.');
+                  if (currentUserId.current !== deletingId) return;
+                  await supabase.auth.signOut({ scope: 'local' });
+                  setUser(null); setProfile(null); setAvatarUrl(null); onAvatarChanged?.(null);
+                  setMessage('Your account has been deleted.');
+                }} />
             </>
           )}
-          <Text style={styles.help}>Online recipes and profile details are stored in your Recipe Spot account. Earlier test recipes and bookmarks remain on this device.</Text>
+          <Text style={styles.help}>Online recipes, profile details and account bookmarks sync with your Recipe Spot account. Earlier device-only recipes stay on this device until you upload them.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/about')} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Privacy, terms & support</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
       <FullPhotoViewer uri={viewingRecipePhoto} onClose={() => setViewingRecipePhoto(null)} />

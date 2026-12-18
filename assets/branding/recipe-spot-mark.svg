@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>The Recipe Spot cooking pot</title>
+  <g fill="none" stroke="#875244" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M336 527C231 506 237 627 354 620M688 527C793 506 787 627 670 620"/>
+  </g>
+  <path d="M336 510H688C679 666 623 732 512 732S345 666 336 510Z" fill="#C97A56"/>
+  <path d="M300 489H724" fill="none" stroke="#875244" stroke-width="38" stroke-linecap="round"/>
+  <g fill="none" stroke="#627C52" stroke-width="28" stroke-linecap="round">
+    <path d="M421 405C379 361 465 341 424 292M512 399C470 355 556 330 515 272M603 405C561 361 647 341 606 292"/>
+  </g>
+</svg>

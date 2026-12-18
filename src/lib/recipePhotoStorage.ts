@@ -25,6 +25,32 @@ export function isBrowserStoredPhoto(uri: string): boolean {
   return uri.startsWith(URI_PREFIX);
 }
 
+/** Only remove app-owned copies; never touch the original in the photo library. */
+export async function removeKeptRecipePhoto(uri: string): Promise<void> {
+  try {
+    if (Platform.OS === 'web') {
+      if (!isBrowserStoredPhoto(uri)) return;
+      const db = await openPhotoDatabase();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE, 'readwrite');
+          tx.objectStore(STORE).delete(uri.slice(URI_PREFIX.length));
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } finally { db.close(); }
+    } else {
+      const { Directory, File, Paths } = await import('expo-file-system');
+      const folder = new Directory(Paths.document, 'recipe-spot-photos');
+      const file = new File(uri);
+      // Check the normalized file parent and filename, including traversal attempts.
+      if (file.parentDirectory.uri !== folder.uri || !/^recipe-[\w.-]+$/.test(file.name)) return;
+      if (file.exists) file.delete();
+    }
+  } catch { /* The recipe change remains saved if device storage cleanup fails. */ }
+}
+
 /** Return a temporary object URL to display the photo; the caller must revoke it. */
 export async function loadBrowserPhoto(uri: string): Promise<string> {
   if (!isBrowserStoredPhoto(uri)) return uri;
@@ -92,4 +118,18 @@ export async function keepRecipePhoto(asset: ImagePickerAsset): Promise<string> 
   const original = new File(asset.uri);
   await original.copy(dest);
   return dest.uri;
+}
+
+/** Reopen a durable draft photo for an explicit upload; no base64 is stored in JSON. */
+export async function loadStoredRecipePhotoAsset(uri: string, details?: { width: number; height: number; mimeType?: string }) {
+  const common = { width: details?.width ?? 0, height: details?.height ?? 0, mimeType: details?.mimeType ?? 'image/jpeg' };
+  if (Platform.OS === 'web') {
+    const objectUrl = await loadBrowserPhoto(uri);
+    return { asset: { ...common, uri: objectUrl } as ImagePickerAsset,
+      release: () => { if (isBrowserStoredPhoto(uri)) URL.revokeObjectURL(objectUrl); } };
+  }
+  const { File } = await import('expo-file-system');
+  const file = new File(uri);
+  if (!file.exists) throw new Error('This draft photo is no longer available. Choose the photo again.');
+  return { asset: { ...common, uri, base64: await file.base64() } as ImagePickerAsset, release: () => {} };
 }

@@ -10,7 +10,11 @@ type Props = {
   label?: string;
 };
 
-export default function RecipePhoto({ uri, style, resizeMode = 'cover', onPress, label }: Props) {
+export default function RecipePhoto(props: Props) {
+  return <PhotoContent key={props.uri} {...props} />;
+}
+
+function PhotoContent({ uri, style, resizeMode = 'cover', onPress, label }: Props) {
   const [resolved, setResolved] = useState<string | undefined>(
     Platform.OS === 'web' && isBrowserStoredPhoto(uri) ? undefined : uri
   );
@@ -19,12 +23,9 @@ export default function RecipePhoto({ uri, style, resizeMode = 'cover', onPress,
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
-    setFailed(false);
     if (Platform.OS !== 'web' || !isBrowserStoredPhoto(uri)) {
-      setResolved(uri);
       return;
     }
-    setResolved(undefined);
     loadBrowserPhoto(uri).then(url => {
       if (active) {
         objectUrl = url;
@@ -39,8 +40,8 @@ export default function RecipePhoto({ uri, style, resizeMode = 'cover', onPress,
     };
   }, [uri]);
 
-  const body = resolved
-    ? <Image source={{ uri: resolved }} style={style} resizeMode={resizeMode} accessibilityLabel={label ?? 'Recipe photo'} />
+  const body = resolved && !failed
+    ? <Image source={{ uri: resolved }} style={style} resizeMode={resizeMode} onError={() => setFailed(true)} accessibilityLabel={label ?? 'Recipe photo'} />
     : <View style={[style, styles.fallback]}>
         {failed ? <Text style={styles.fallbackText}>Photo unavailable</Text> : <ActivityIndicator color="#875244" />}
       </View>;

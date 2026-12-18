@@ -8,12 +8,13 @@ export default function UnreadDmNotice() {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [count, setCount] = useState(0);
+  const [notice, setNotice] = useState({ pathname: '', count: 0 });
+  const count = notice.pathname === pathname ? notice.count : 0;
 
   useEffect(() => {
     const client = supabase;
-    setCount(0);
-    if (!client || pathname === '/social') return;
+    if (!client || pathname === '/social' || pathname === '/assistant') return;
+    const setCount = (count: number) => setNotice({ pathname, count });
 
     let active = true;
     let inFlight = false;
@@ -60,7 +61,7 @@ export default function UnreadDmNotice() {
     };
   }, [pathname]);
 
-  if (!count || pathname === '/social') return null;
+  if (!count || pathname === '/social' || pathname === '/assistant') return null;
 
   const label = count === 1 ? '1 unread message' : count + ' unread messages';
   return (

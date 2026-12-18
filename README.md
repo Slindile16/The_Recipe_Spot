@@ -1,140 +1,104 @@
 # The Recipe Spot
 
-A South African community recipe-sharing mobile application with step-by-step cooking guidance and AI cooking assistance.
+A mobile-first recipe community built with Expo SDK 58, React Native and Expo Router. Cooks can discover recipes, publish and edit their own, save favourites, follow cooks, send messages and chat with an AI kitchen assistant.
 
-**Status: In progress.** This is an actively developed portfolio project, not a production release. Core recipe, account and messaging features are implemented; testing, documentation and release preparation are ongoing.
-
-## What the app does
-
-- Browse recipes across Baking, Meals, Traditional and Desserts.
-- Publish community recipes with ingredients, steps and photos; edit recipes owned by the signed-in cook.
-- Register, sign in, manage a profile and request a password reset through Supabase Auth.
-- Save recipes in My Cookbook, with account bookmark storage and device-local data support.
-- Follow cooks and exchange direct messages, with daily date headings, message times and in-app unread-message notices.
-- Request ingredient substitutions, explanations of cooking steps and help troubleshooting a dish through server-side AI functions.
-
-Cloud features require Supabase configuration. AI features also require deployed Edge Functions and provider credentials. Unread-message notices work inside the app; they are not background phone push notifications.
-
-## Technology
-
-| Area | Tools |
-| --- | --- |
-| Mobile application | React Native, Expo, TypeScript |
-| Navigation | Expo Router |
-| Backend | Supabase Auth, PostgreSQL, Storage and Edge Functions |
-| Local storage | AsyncStorage and platform-specific photo storage |
-| AI integration | OpenAI and Gemini, called from Edge Functions |
-
-## Engineering highlights
-
-- Separates routes, reusable UI components and data-access helpers.
-- Combines community recipes with existing device-local recipes without colliding recipe IDs.
-- Uses database row-level security for account-owned records and participant-only direct messages.
-- Keeps AI provider keys on the server and applies authenticated usage limits.
-- Handles photo uploads differently on native and web platforms.
+**Status: In progress.** This is an actively developed portfolio project, not a production release. Core features are implemented; hosted deployment, device acceptance testing and store preparation remain ongoing.
 
 Developed by [Slindile Mbali Mthimunye](https://github.com/Slindile16) as a software engineering portfolio project. The project demonstrates mobile UI development, backend integration, authentication, messaging and iterative feature development.
 
+## Features and technology
+
+- Browse South African community recipes across Baking, Meals, Traditional and Desserts, with step-by-step cooking guidance.
+- Publish/edit recipes, create your own version, save favourites and continue unfinished drafts offline.
+- Register, sign in, reset a password, manage a profile and visit public cook profiles.
+- Follow cooks and exchange direct messages with date headings, times and in-app unread notices.
+- Ask the kitchen assistant, request ingredient substitutions, explain a step or troubleshoot a dish.
+- Report content, block cooks and manage recipe/account deletion through the release backend workflows.
+
+| Area | Tools |
+| --- | --- |
+| Mobile application and navigation | Expo SDK 58, React Native, TypeScript, Expo Router |
+| Backend | Supabase Auth, PostgreSQL with row-level security, Storage and Edge Functions |
+| Device storage | AsyncStorage, native document storage and browser IndexedDB for photos |
+| AI integration | OpenAI and Gemini through server-side functions |
+
+Routes, reusable components and data-access helpers are separated. Community and device recipes use distinct ID ranges; participant-only messages and account-owned records use database policies. Provider keys stay on the server, with authenticated AI usage limits.
+
 ## Run locally
 
-### 1. Install the application
-
-Use Node.js and npm with support for the Expo version declared in [package.json](package.json). For Android testing, have an emulator or compatible device ready.
-
-```bash
+```sh
 git clone https://github.com/Slindile16/The_Recipe_Spot.git
 cd The_Recipe_Spot
 npm ci
+npx expo start
 ```
 
-### 2. Configure Supabase
+For a browser preview, use `npm run web`. Configure the dedicated Recipe Spot Supabase URL and publishable key in a gitignored `.env.local`:
 
-Create a dedicated development Supabase project. In its SQL Editor, apply these scripts **once, in this order**, to a fresh database:
-
-1. [supabase/setup_profiles.sql](supabase/setup_profiles.sql)
-2. [supabase/setup_recipes.sql](supabase/setup_recipes.sql)
-3. Each SQL file in [supabase/migrations/](supabase/migrations/), in ascending filename order.
-
-Use `setup_recipes.sql`: the current app reads and writes the `recipes.user_id` column. Do **not** also run `setup_community_recipes.sql`, which defines an alternative `owner_id` schema. These scripts are not a reset procedure and should not be rerun blindly against an existing database.
-
-Create a gitignored `.env.local` in the project root:
-
-```dotenv
-EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-Only the project's public/publishable client key belongs in the app. Keep service-role keys, database passwords and AI provider keys out of `EXPO_PUBLIC_*` variables.
+Never put a service-role key or AI provider key in the mobile app. Provider keys belong in Supabase Edge Function secrets. Without a configured backend, previously saved device recipes remain available, but online features do not.
 
-Configure Auth confirmation and recovery redirect URLs for your development environment. See [password recovery setup](docs/PASSWORD_RECOVERY.md).
+On a **fresh, dedicated development database**, apply `supabase/setup_profiles.sql`, then `supabase/setup_recipes.sql`, then each file in `supabase/migrations/` in ascending filename order. These scripts are not a reset procedure: do not rerun the table-creation scripts blindly against an existing project. Configure confirmation/recovery redirect URLs as described in [password recovery setup](docs/PASSWORD_RECOVERY.md), and restart Expo after environment changes.
 
-### 3. Configure AI features (optional)
-
-Deploy the functions from these folders to your development Supabase project, using the Supabase dashboard or CLI:
-
-- [ingredient-swap](supabase/functions/ingredient-swap/)
-- [explain-recipe-step](supabase/functions/explain-recipe-step/)
-- [fix-recipe](supabase/functions/fix-recipe/)
-
-Set the provider secrets required by the functions in Supabase: `OPENAI_API_KEY` for ingredient swaps and `GEMINI_API_KEY` for the Gemini-backed helpers. Do not place these secrets in the mobile app. The functions use Supabase authentication and the usage-limit migration listed above.
-
-AI features can be left unconfigured while exploring the rest of the app.
-
-### 4. Start Expo
-
-```bash
-npm start
-```
-
-Or choose a target:
-
-```bash
-npm run android
-npm run web
-```
-
-Restart Expo after changing environment variables. Android emulator use has been exercised during development; iOS release testing is still pending.
+AI features are optional for local exploration. Deploy the required functions from `supabase/functions/` and configure the provider secrets they use (`OPENAI_API_KEY` for the OpenAI-backed ingredient function and `GEMINI_API_KEY` for Gemini-backed helpers). See [kitchen assistant setup](docs/KITCHEN_ASSISTANT.md) and [release deployment](docs/RELEASE.md) for the complete backend dependencies.
 
 ## Project structure
 
-```text
-src/app/              Expo Router screens and layouts
-src/components/       Recipe, account, cookbook and messaging UI
-src/lib/              Supabase access, recipes and storage helpers
-supabase/functions/   Server-side AI helpers
-supabase/migrations/  Incremental database changes
-docs/                 Feature-specific setup notes
-```
+- `src/app/`: Home, Profile, Social, Kitchen Assistant, Drafts and public cook profile (`/cooks/[id]`) routes. `/explore` redirects to Home for older links.
+- `src/components/`: Recipe, cookbook, profile, messaging notice and AI interfaces.
+- `src/lib/`: Supabase access, cloud bookmarks and device storage.
+- `supabase/`: SQL setup, migrations and Edge Functions.
 
-The setup sequence in this README reflects the current `user_id` recipe schema. Some older feature notes and UI copy still describe earlier local-only behaviour and are being reconciled.
+The active recipe schema is `supabase/setup_recipes.sql` (`user_id` ownership), together with `setup_profiles.sql` and the subsequent migrations. `setup_community_recipes.sql` is an older, incompatible alternative, not an additional migration; do not apply both recipe setup files.
 
-## Verification
+## Recipe versions and storage
 
-Development checks:
+“My version” copies the ingredients, method, category, time and servings into a new form under the current cook's display name. It keeps the dish name for discovery grouping and asks for a new photo rather than copying another cook's photo. Publishing creates a separate recipe; the original remains unchanged. Versions currently group by dish name, not a database parent/child relationship. Renaming a recipe later can change its group.
 
-```bash
+Community recipes and account bookmarks sync through Supabase. Earlier device-only recipes remain local until explicitly uploaded. Older device bookmarks can be imported from My Cookbook. See [cloud recipes](docs/CLOUD_RECIPES.md), [accounts](docs/ACCOUNT_SETUP.md), [password recovery](docs/PASSWORD_RECOVERY.md) and [local recipe transfer](docs/TRANSFER_LOCAL_RECIPES.md).
+
+Built-in sample recipes have been removed. Their retired bookmark IDs (1–6) are ignored on device/account reads and must not be reused. Community recipes and user-created device recipes remain available.
+
+Unfinished recipes and photos can be saved offline with **Save draft**, then reopened from **Recipe drafts** on Home. Drafts stay on that device, are visible to other people using that app installation, and never upload automatically. Sharing checks connectivity and preserves a draft on failure. See [draft storage and offline sharing](docs/RECIPE_DRAFTS.md).
+
+Tapping a community cook's name opens their public profile: saved name, profile picture, bio and published recipes, with Follow and Message actions. Author names on recipe cards/details, follower names, inbox names and chat headers link to this page. Profile recipe links fetch the selected published record directly, including recipes outside the newest discovery page. Profile and recipe failures have separate messages and retry, with initials and an empty-bio message when those details have not been added.
+
+## Validation
+
+```sh
 npm run lint
-npx tsc --noEmit
+npm run typecheck
+npm test
+npx expo export --platform all
 ```
 
-An automated application test suite is not yet configured. Manual checks should include:
+The app typecheck covers `src/` and Expo-generated route types. Edge Functions run on Deno and need their own check with Deno installed:
 
-1. Browse a recipe and follow its cooking steps.
-2. Register and sign in; save profile changes and sign in again.
-3. Publish a recipe and verify it from a second account.
-4. Save and remove a bookmark.
-5. Send a direct message between two accounts; check timestamps and the in-app unread notice.
-6. If AI is configured, request a suggestion and check error/usage-limit handling.
+```sh
+deno check supabase/functions/ingredient-swap/index.ts supabase/functions/gemini-demo-swap/index.ts supabase/functions/explain-recipe-step/index.ts supabase/functions/fix-recipe/index.ts supabase/functions/kitchen-assistant/index.ts supabase/functions/delete-account/index.ts supabase/functions/cleanup-photos/index.ts
+```
 
-These are verification instructions, not a claim that every platform or clean installation has passed them.
+Before release, test on real Android and iOS devices: signup/login, confirmation and password reset links, photo selection, publishing/editing, creating a version, account bookmark sync across devices, follows, messaging/unread counts, and AI success/error/quota responses. Test guest mode and offline/network failures too.
+
+The new chat requires deployment of the `kitchen-assistant` Edge Function before it can answer live questions. See [kitchen assistant setup and checks](docs/KITCHEN_ASSISTANT.md). Run the handler tests with Node 22.18 or newer.
+
+## Release preparation
+
+The app now includes confirmed recipe/account deletion, private reports, blocked cooks, a privacy/community/support page and paginated discovery. The matching `20261218000000_release_safety.sql` migration, `delete-account` function and scheduled `cleanup-photos` worker must be deployed before shipping this client. Photo uploads require the new queue RPC. `eas.json` contains preview and production build profiles.
+
+See [release deployment and acceptance checks](docs/RELEASE.md) for the exact setup, moderation workflow, deletion behavior and outstanding owner/device checks. Production deployment, store identity/artwork approval, email/redirect configuration, privacy-policy review and real-device acceptance remain release gates. Run `npm test` for assistant and destructive-action tests, `npm run test:database` for isolated PostgreSQL migration/RLS checks, and `npm run verify:backend` for read-only backend reachability checks. None of these substitutes for testing a deployed app with disposable accounts.
 
 ## Current limitations and next steps
 
-- In-app message notices do not provide background push notifications.
-- Older device-local recipes require an explicit transfer to become community recipes; local-only data can be lost when app/browser storage is cleared.
+- Unread-message notices are in-app notices, not background phone push notifications.
+- Device-only recipes and drafts can be lost when app/browser storage is cleared; drafts are not account-synced.
 - AI output can be incomplete or incorrect and depends on provider availability and request limits.
-- Automated tests, accessibility review, broader device testing and fresh-database setup verification remain work in progress.
-- Public release preparation includes moderation/reporting, account and photo cleanup workflows, privacy information and production configuration review.
+- Broader device testing, accessibility review, production email verification and a staffed moderation/support workflow remain release work.
+- The remaining moderate Expo dependency audit findings and safe update constraints are recorded in the release guide.
 - Screenshots and a short demonstration video are planned.
 
 ## License

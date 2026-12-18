@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import RecipeVersions from './RecipeVersions';
 import IngredientSwap from './IngredientSwap';
 import ExplainRecipeStep from './ExplainRecipeStep';
@@ -11,10 +11,13 @@ import FullPhotoViewer from './FullPhotoViewer';
 import { loadSavedRecipeIds, saveSavedRecipeIds, loadAccountBookmarks, addAccountBookmarks, removeAccountBookmark } from '../lib/cookbookStorage';
 import PublishRecipeForm, { type PublishedRecipe } from './PublishRecipeForm';
 import { loadPublishedRecipes } from '../lib/recipeStorage';
-import { loadMyCommunityRecipes, loadCommunityRecipes, loadBookmarkedCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import { COMMUNITY_PAGE_SIZE, loadCommunityRecipe, loadCommunityRecipes, loadBookmarkedCommunityRecipes, publishCommunityRecipe, type CommunityRecipe } from '../lib/communityRecipes';
+import ReportContent from './ReportContent';
+import SteamingPot from './SteamingPot';
 import type { ImagePickerAsset } from 'expo-image-picker';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Image, Modal, Pressable, SafeAreaView, ScrollView, StatusBar,
+  FlatList, Image, Modal, Pressable, ScrollView, StatusBar,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 
@@ -27,72 +30,10 @@ type Recipe = {
 };
 
 const CATEGORIES: Category[] = ['All','Baking','Meals','Traditional','Desserts'];
-const RECIPES: Recipe[] = [
-  {id:1,name:'Classic Malva Pudding',author:'Gogo Mary',category:'Desserts',minutes:60,emoji:'🍮',color:'#F1D6B9',description:'A comforting South African dessert with a warm, sweet sauce.',servings:6,
-    ingredients:['1 cup cake flour','1 egg','½ cup sugar','1 tbsp apricot jam','1 tsp bicarbonate of soda','1 cup milk','Sauce ingredients (follow a tested recipe)'],
-    steps:['Preheat your oven and prepare a baking dish.','Mix the batter ingredients according to a trusted, tested malva pudding recipe.','Bake until cooked through.','Prepare the sauce using the original recipe and pour it over the warm pudding.']},
-  {id:2,name:'Creamy Spinach',author:'Lebo',category:'Meals',minutes:25,emoji:'🥬',color:'#D7E9D0',description:'A creamy side dish for everyday family meals.',servings:4,
-    ingredients:['Fresh spinach','Onion','Butter or oil','Milk or cream','Seasoning to taste'],
-    steps:['Wash the spinach thoroughly.','Soften chopped onion in a pan.','Add spinach and cook until wilted.','Add your chosen creamy sauce and simmer until heated through.']},
-  {id:3,name:'Homemade Amagwinya',author:'Mama Z',category:'Traditional',minutes:90,emoji:'🥯',color:'#F3DEC4',description:'Golden, fluffy vetkoek, perfect with your favourite filling.',servings:8,
-    ingredients:['Wheat flour','Yeast','Water','Salt','Sugar','Oil for frying'],
-    steps:['Prepare and knead the dough using a tested vetkoek recipe.','Allow the dough to rise until ready.','Portion the dough evenly.','Fry carefully in hot oil until golden and cooked inside.']},
-  {id:4,name:'Peppermint Crisp Tart',author:'Thando',category:'Baking',minutes:30,emoji:'🍰',color:'#E9DEEC',description:'A South African no-bake favourite for sharing.',servings:8,
-    ingredients:['Tennis biscuits','Caramel treat','Cream','Peppermint Crisp chocolate'],
-    steps:['Prepare the filling using a tested tart recipe.','Layer the biscuits and filling in a dish.','Add crushed chocolate on top.','Refrigerate until set before serving.']},
-  {
-    id: 5,
-    name: "Buttermilk Amagwinya",
-    author: "Auntie Nomsa (Demo)",
-    category: "Traditional",
-    minutes: 35,
-    emoji: "🥯",
-    color: "#F3DEC4",
-    description: "Golden amagwinya with crisp outsides and fluffy centres. This buttermilk version uses baking powder and a short rest.",
-    servings: 8,
-    ingredients: [
-      "2 cups cake flour",
-      "2 tsp baking powder",
-      "1 tbsp sugar",
-      "½ tsp salt",
-      "¾ cup buttermilk",
-      "1 large egg",
-      "750 ml sunflower oil, for frying"
-    ],
-    steps: [
-      "Mix the flour, baking powder, sugar and salt in a bowl.",
-      "Whisk the buttermilk and egg, then stir into the dry ingredients just until a soft, sticky dough forms.",
-      "Cover and rest for 10 minutes.",
-      "Heat the oil in a deep, heavy pot to 170°C. Keep the pot less than half full.",
-      "Use two spoons to lower equal portions into the oil, frying 3–4 at a time until you have 8 amagwinya.",
-      "Fry each batch for 5–6 minutes, turning halfway, until golden. Check that the centre is fluffy with no wet dough.",
-      "Drain on paper towel for 1 minute and serve warm."
-    ],
-  },
-  {
-    id: 6, name: 'Orange Malva Pudding', author: 'Auntie Nandi (Demo)',
-    category: 'Desserts', minutes: 55, servings: 6, emoji: '🍮', color: '#F1D6B9',
-    description: 'A citrus version of malva pudding with orange zest and a warm butter sauce.',
-    ingredients: [
-      '1 cup cake flour', '1 tsp bicarbonate of soda', '¾ cup sugar', '1 large egg',
-      '1 tbsp apricot jam', '1 tbsp melted butter', '1 tsp white vinegar',
-      '½ cup milk', '1 tbsp orange zest', '½ cup fresh cream',
-      '¼ cup orange juice', '¼ cup sugar for the sauce', '2 tbsp butter for the sauce',
-    ],
-    steps: [
-      'Preheat the oven to 180°C and grease a 20 cm baking dish.',
-      'Whisk the egg and ¾ cup sugar for 2 minutes. Stir in the jam, melted butter, vinegar and orange zest.',
-      'Mix the flour and bicarbonate of soda. Fold into the egg mixture alternately with the milk.',
-      'Pour into the dish and bake for 30–35 minutes, until a skewer comes out clean.',
-      'Heat the cream, orange juice, ¼ cup sugar and 2 tbsp butter over low heat. Stir for 3–4 minutes until the sugar dissolves.',
-      'Prick the hot pudding with a skewer, pour over the warm sauce and rest for 10 minutes before serving.',
-    ],
-  },
-];
 
-const knownDishes = ['Amagwinya', 'Creamy Spinach', 'Malva Pudding', 'Peppermint Crisp Tart', 'Chicken'];
+const knownDishes = ['Amagwinya', 'Creamy Spinach', 'Malva Pudding', 'Peppermint Crisp Tart'];
 const normalizeDishName = (name: string) =>
-  name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 function getDishName(recipe: Recipe) {
   const name = normalizeDishName(recipe.name);
@@ -103,6 +44,9 @@ const getDishKey = (recipe: Recipe) => normalizeDishName(getDishName(recipe));
 
 export default function RecipeSpotHome() {
   const router = useRouter();
+  const { recipeId } = useLocalSearchParams<{ recipeId?: string }>();
+  const [recipeLinkError, setRecipeLinkError] = useState('');
+  const [recipeLinkLoading, setRecipeLinkLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category>('All');
   const [selected, setSelected] = useState<Recipe | null>(null);
@@ -111,9 +55,16 @@ export default function RecipeSpotHome() {
   const [published, setPublished] = useState<Recipe[]>([]);
   const [community, setCommunity] = useState<CommunityRecipe[]>([]);
   const [communityError, setCommunityError] = useState('');
+  const [hasMoreCommunity, setHasMoreCommunity] = useState(false);
+  const [loadingCommunity, setLoadingCommunity] = useState(false);
+  const [communityRetry, setCommunityRetry] = useState(0);
+  const communityRequest = useRef(0);
+  const morePending = useRef(false);
   const [signedIn, setSignedIn] = useState(false);
   const [signedInUserId, setSignedInUserId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [versionSource, setVersionSource] = useState<Recipe | null>(null);
+  const [cookName, setCookName] = useState('');
   const [cookbookOpen, setCookbookOpen] = useState(false);
   const [headerAvatar, setHeaderAvatar] = useState<string | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null);
@@ -123,10 +74,35 @@ export default function RecipeSpotHome() {
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [storageVersion, setStorageVersion] = useState(0);
-  useEffect(() => {
+  const [homeFocused, setHomeFocused] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setHomeFocused(true);
+    return () => setHomeFocused(false);
+  }, []));
+  useFocusEffect(useCallback(() => {
+    if (typeof recipeId !== 'string') return;
+    const id = Number(recipeId);
+    if (!/^-\d+$/.test(recipeId) || !Number.isSafeInteger(id) || id >= 0) {
+      setRecipeLinkError('This recipe link is invalid.');
+      router.setParams({ recipeId: undefined });
+      return;
+    }
     let active = true;
-    setStorageReady(false);
-    setStorageError('');
+    setRecipeLinkLoading(true);
+    setRecipeLinkError('');
+    void loadCommunityRecipe(id).then(recipe => {
+      if (!active) return;
+      if (recipe) { setSelected(recipe); setStep(null); }
+      else setRecipeLinkError('This recipe is no longer available.');
+    }).catch(() => {
+      if (active) setRecipeLinkError('Could not open this recipe. Please return to the cook’s profile and try again.');
+    }).finally(() => {
+      if (active) { setRecipeLinkLoading(false); router.setParams({ recipeId: undefined }); }
+    });
+    return () => { active = false; };
+  }, [recipeId, router]));
+  useFocusEffect(useCallback(() => {
+    let active = true;
     Promise.all([loadPublishedRecipes(), loadSavedRecipeIds()])
       .then(([recipes, bookmarked]) => {
         if (active) {
@@ -139,24 +115,28 @@ export default function RecipeSpotHome() {
         if (active) setStorageError('Saved recipes or bookmarks could not be loaded. Please retry.');
       });
     return () => { active = false; };
-  }, [storageVersion]);
+  // Reload device recipes after returning from profile edits or deletion.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageVersion]));
   useFocusEffect(useCallback(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let live = true;
     const refreshAvatar = async (userId?: string) => {
-      if (!userId) { if (live) setHeaderAvatar(null); return; }
+      if (!userId) { if (live) { setHeaderAvatar(null); setCookName(''); } return; }
       try {
         const profile = await readProfile(userId);
         if (!live) return;
+        setCookName(profile?.full_name ?? '');
         if (!profile?.avatar_path) { setHeaderAvatar(null); return; }
-        const { data } = supabase.storage.from('avatars').getPublicUrl(profile.avatar_path);
+        const { data } = client.storage.from('avatars').getPublicUrl(profile.avatar_path);
         setHeaderAvatar(data.publicUrl);
       } catch {
-        if (live) setHeaderAvatar(null);
+        if (live) { setHeaderAvatar(null); setCookName(''); }
       }
     };
-    void supabase.auth.getSession().then(({data}) => { if (live) { setSignedIn(!!data.session?.user); setSignedInUserId(data.session?.user.id ?? null); } void refreshAvatar(data.session?.user.id); });
-    const {data: {subscription}} = supabase.auth.onAuthStateChange((_event, session) => {
+    void client.auth.getSession().then(({data}) => { if (live) { setSignedIn(!!data.session?.user); setSignedInUserId(data.session?.user.id ?? null); } void refreshAvatar(data.session?.user.id); });
+    const {data: {subscription}} = client.auth.onAuthStateChange((_event, session) => {
       if (live) { setSignedIn(!!session?.user); setSignedInUserId(session?.user.id ?? null); }
       void refreshAvatar(session?.user.id);
     });
@@ -166,72 +146,56 @@ export default function RecipeSpotHome() {
   useFocusEffect(useCallback(() => {
     if (!supabase) return;
     let active = true;
+    const version = ++communityRequest.current;
+    morePending.current = false;
+    setLoadingCommunity(true);
+    setCommunity([]);
+    setHasMoreCommunity(false);
     loadCommunityRecipes().then(items => {
-      if (active) { setCommunity(items); setCommunityError(''); }
+      if (active && version === communityRequest.current) {
+        setCommunity(items); setHasMoreCommunity(items.length === COMMUNITY_PAGE_SIZE); setCommunityError('');
+      }
     }).catch(() => {
       if (active) setCommunityError('Could not load online recipes. Your locally saved recipes are still available.');
-    });
-    return () => { active = false; };
-  }, []));
+    }).finally(() => { if (active && version === communityRequest.current) setLoadingCommunity(false); });
+    return () => { active = false; ++communityRequest.current; };
+  // Refresh when account permissions or an explicit retry change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInUserId, communityRetry]));
+
+  const loadMoreCommunity = async () => {
+    if (morePending.current || loadingCommunity || !hasMoreCommunity || !community.length) return;
+    const version = communityRequest.current;
+    morePending.current = true; setLoadingCommunity(true); setCommunityError('');
+    try {
+      const items = await loadCommunityRecipes(community[community.length - 1].id);
+      if (version !== communityRequest.current) return;
+      setCommunity(current => [...current, ...items.filter(item => !current.some(existing => existing.id === item.id))]);
+      setHasMoreCommunity(items.length === COMMUNITY_PAGE_SIZE);
+    } catch {
+      if (version === communityRequest.current) setCommunityError('Could not load more recipes. Please retry.');
+    } finally {
+      if (version === communityRequest.current) { morePending.current = false; setLoadingCommunity(false); }
+    }
+  };
 
   const [followingOnly, setFollowingOnly] = useState(false);
   const [follows, setFollows] = useState<{ userId: string; ids: string[] } | null>(null);
   const [followError, setFollowError] = useState('');
-  const [followBusy, setFollowBusy] = useState(false);
-  const [cook, setCook] = useState<CommunityRecipe | null>(null);
-  const [cookRecipes, setCookRecipes] = useState<CommunityRecipe[] | null>(null);
-  const [cookError, setCookError] = useState('');
-  const cookId = cook?.ownerId;
   const followingIds = follows && follows.userId === signedInUserId ? follows.ids : [];
   const selectedCook = selected && 'cloud' in selected ? selected as CommunityRecipe : null;
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!supabase || !signedInUserId) return;
     let active = true;
-    setFollowError('');
     void supabase.from('cook_follows').select('cook_id').eq('follower_id', signedInUserId)
       .then(({ data, error }) => {
         if (!active) return;
         if (error) setFollowError('Could not load followed cooks.');
-        else setFollows({ userId: signedInUserId, ids: (data ?? []).map(row => row.cook_id) });
+        else { setFollowError(''); setFollows({ userId: signedInUserId, ids: (data ?? []).map(row => row.cook_id) }); }
       });
     return () => { active = false; };
-  }, [signedInUserId]);
-
-  useEffect(() => {
-    if (!cookId) return;
-    let active = true;
-    setCookRecipes(null);
-    setCookError('');
-    void loadMyCommunityRecipes(cookId).then(recipes => {
-      if (active) setCookRecipes(recipes);
-    }).catch(() => {
-      if (active) setCookError('Could not load this cook’s recipes.');
-    });
-    return () => { active = false; };
-  }, [cookId]);
-
-  const toggleFollow = async (ownerId: string) => {
-    if (!supabase || !signedInUserId || followBusy ||
-        !follows || follows.userId !== signedInUserId || ownerId === signedInUserId) return;
-    const wasFollowing = follows.ids.includes(ownerId);
-    setFollowBusy(true);
-    setFollowError('');
-    try {
-      const { error } = wasFollowing
-        ? await supabase.from('cook_follows').delete().eq('follower_id', signedInUserId).eq('cook_id', ownerId)
-        : await supabase.from('cook_follows').insert({ follower_id: signedInUserId, cook_id: ownerId });
-      if (error && (wasFollowing || error.code !== '23505')) throw error;
-      setFollows(current => current?.userId === signedInUserId ? {
-        userId: signedInUserId,
-        ids: wasFollowing ? current.ids.filter(id => id !== ownerId) : [...new Set([...current.ids, ownerId])],
-      } : current);
-    } catch {
-      setFollowError('Could not update your follow. Please try again.');
-    } finally {
-      setFollowBusy(false);
-    }
-  };
+  }, [signedInUserId]));
 
   const [accountCookbook, setAccountCookbook] = useState<{
     userId: string; ids: number[]; recipes: CommunityRecipe[];
@@ -240,7 +204,7 @@ export default function RecipeSpotHome() {
   const [bookmarkLoading, setBookmarkLoading] = useState(false);
   const [bookmarkNotice, setBookmarkNotice] = useState('');
   const cloudCookbook = signedInUserId && accountCookbook?.userId === signedInUserId ? accountCookbook : null;
-  const isLocalRecipe = (id: number) => id > 0 && !RECIPES.some(recipe => recipe.id === id);
+  const isLocalRecipe = (id: number) => id > 0;
   const saved = signedInUserId
     ? [...(cloudCookbook?.ids ?? []), ...localSaved.filter(isLocalRecipe)]
     : localSaved;
@@ -264,9 +228,11 @@ export default function RecipeSpotHome() {
       if (active) setBookmarkLoading(false);
     });
     return () => { active = false; };
+  // The counter deliberately reruns this focus subscription for Retry and Import.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedInUserId, bookmarkRefresh]));
 
-  const allRecipes = useMemo(() => [...community, ...published, ...RECIPES], [community, published]);
+  const allRecipes = useMemo(() => [...community, ...published], [community, published]);
 
   const dishGroups = useMemo(() => {
     const groups = new Map<string, Recipe[]>();
@@ -331,22 +297,38 @@ export default function RecipeSpotHome() {
 
   const openRecipe = (recipe: Recipe) => { setSelected(recipe); setStep(null); };
   const closeRecipe = () => { setSelected(null); setStep(null); };
+  const openCook = (ownerId: string, name: string) => {
+    closeRecipe();
+    router.push({ pathname: '/cooks/[id]', params: { id: ownerId, name } });
+  };
   const handlePublish = async (recipe: PublishedRecipe, asset: ImagePickerAsset | null) => {
     const savedRecipe = await publishCommunityRecipe(recipe, asset);
     setCommunity(current => [savedRecipe, ...current.filter(item => item.id !== savedRecipe.id)]);
-    setPublishing(false);
     setPublishNotice(true);
     setCategory('All');
     setSearch('');
-    setSelected(savedRecipe);
-    setStep(null);
+    return savedRecipe;
+  };
+  const startPublishing = () => {
+    setVersionSource(null); setPublishing(true);
   };
 
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="dark-content" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+      <FlatList data={results} keyExtractor={({ recipe }) => String(recipe.id)} numColumns={2}
+        extraData={saved} columnWrapperStyle={styles.grid} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.page} ListHeaderComponent={<>
         <View style={styles.header}>
+          <Image source={require('../../assets/branding/icon.png')} style={styles.brandIcon} accessible={false} />
+          <View style={styles.brandArea}>
+            <Text style={styles.brand}>The Recipe Spot</Text>
+            <Text style={styles.tagline}>Made with love. Shared here.</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open inbox" style={styles.inboxButton}
+            onPress={() => router.push(signedIn ? '/social' : '/profile')}>
+            <Text style={styles.inboxText}>Inbox</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open my profile"
@@ -355,32 +337,62 @@ export default function RecipeSpotHome() {
           >
             {headerAvatar
               ? <Image source={{uri: headerAvatar}} style={styles.avatarImage} />
-              : <Text style={styles.avatarFallback}>👤</Text>}
-          </Pressable>
-          <View style={styles.brandArea}>
-            <Text style={styles.brand}>The Recipe Spot</Text>
-            <Text style={styles.tagline}>One Dish. Endless Possibilities.</Text>
-          </View>
-          <Pressable accessibilityRole="button" style={styles.backButton}
-            onPress={() => router.push(signedIn ? '/social' : '/profile')}>
-            <Text style={styles.backText}>Inbox</Text>
+              : <Text style={styles.avatarFallback}>{cookName.trim() ? [...cookName.trim()][0].toUpperCase() : 'You'}</Text>}
           </Pressable>
         </View>
 
+        <View style={styles.welcomeCard}>
+          <View style={styles.welcomeCopy}>
         <Text style={styles.eyebrow}>WELCOME TO YOUR KITCHEN</Text>
         <Text style={styles.hero}>What are we cooking today?</Text>
-        <Text style={styles.muted}>Discover a new favourite from South African home cooks.</Text>
+            <Text style={styles.heroDescription}>A little inspiration from South African home cooks.</Text>
+          </View>
+          <View style={styles.heroPot}>
+            <SteamingPot size={88} active={homeFocused && !publishing && !cookbookOpen && !selected} />
+          </View>
+        </View>
 
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        <View style={styles.searchBox}>
+          <Text accessible={false} style={styles.searchIcon}>⌕</Text>
+          <TextInput value={search} onChangeText={setSearch}
+            placeholder="Find your next favourite…" returnKeyType="search"
+            placeholderTextColor="#8C7870" style={styles.search} accessibilityLabel="Search recipes" />
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {CATEGORIES.map(item => (
+            <Pressable key={item} onPress={() => setCategory(item)} accessibilityRole="button"
+              accessibilityState={{ selected: category === item }}
+              style={[styles.chip, category === item && styles.chipSelected]}>
+              <Text style={[styles.chipText, category === item && styles.chipTextSelected]}>{item}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        <View style={styles.quickActions}>
+          <Pressable accessibilityRole="button" style={styles.publishHomeButton} onPress={startPublishing}>
+            <Text style={styles.publishHomeText}>＋ Share a recipe</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Open My Cookbook, ${saved.length} saved recipes`}
+            onPress={() => { setBookmarkNotice(''); setBookmarkRefresh(version => version + 1); setCookbookOpen(true); }}
+            disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
+            <Text style={styles.cookbookButtonText}>Cookbook · {saved.length}</Text>
+          </Pressable>
+        </View>
+
+        <Pressable accessibilityRole="button" style={styles.draftsShortcut} onPress={() => router.push('/drafts')}>
+          <Text style={styles.draftsShortcutText}>Recipe drafts · Continue writing →</Text>
+        </Pressable>
+
+        <View style={styles.feedTabs}>
           {[false, true].map(isFollowing => (
             <Pressable key={String(isFollowing)} accessibilityRole="button"
               accessibilityState={{ selected: followingOnly === isFollowing }}
-              style={[styles.chip, followingOnly === isFollowing && styles.chipSelected]}
+              style={[styles.feedTab, followingOnly === isFollowing && styles.feedTabSelected]}
               onPress={() => {
                 if (isFollowing && !signedIn) router.push('/profile');
                 else setFollowingOnly(isFollowing);
               }}>
-              <Text style={[styles.chipText, followingOnly === isFollowing && styles.chipTextSelected]}>
+              <Text style={[styles.feedTabText, followingOnly === isFollowing && styles.feedTabTextSelected]}>
                 {isFollowing ? 'Following' : 'Discover'}
               </Text>
             </Pressable>
@@ -390,57 +402,46 @@ export default function RecipeSpotHome() {
         {followingOnly && !followError && followingIds.length === 0 && (
           <Text style={styles.byline}>Follow a cook from their profile to see their recipes here.</Text>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel="Publish a recipe" style={styles.publishHomeButton} onPress={() => signedIn ? setPublishing(true) : router.push('/profile')}>
-          <Text style={styles.publishHomeText}>{signedIn ? '＋ Share your recipe' : '👤 Log in to share a recipe'}</Text>
-        </Pressable>
         {!!storageError && <View style={styles.storageMessage}>
           <Text style={styles.storageErrorText}>{storageError}</Text>
-          <Pressable onPress={() => setStorageVersion(v => v + 1)}><Text style={styles.retryText}>Retry loading</Text></Pressable>
+          <Pressable onPress={() => { setStorageReady(false); setStorageError(''); setStorageVersion(v => v + 1); }}><Text style={styles.retryText}>Retry loading</Text></Pressable>
         </View>}
         {publishNotice && <Text style={styles.publishNotice}>Your recipe is live in The Recipe Spot community and linked to your account!</Text>}
-        {!!communityError && <Text style={styles.storageErrorText}>{communityError}</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Open My Cookbook" onPress={() => { setBookmarkNotice(''); setBookmarkRefresh(version => version + 1); setCookbookOpen(true); }} disabled={!storageReady} style={[styles.cookbookButton, !storageReady && styles.disabledButton]}>
-          <Text style={styles.cookbookButtonText}>📖 My Cookbook · {saved.length} saved · {published.length} local</Text>
-        </Pressable>
+        {!!communityError && <><Text style={styles.storageErrorText}>{communityError}</Text>
+          <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => {
+            if (community.length && hasMoreCommunity) void loadMoreCommunity();
+            else setCommunityRetry(v => v + 1);
+          }}><Text style={styles.backText}>Retry loading recipes</Text></Pressable></>}
+        {recipeLinkLoading && <Text accessibilityLiveRegion="polite" style={styles.byline}>Opening recipe…</Text>}
+        {!!recipeLinkError && <Text accessibilityRole="alert" style={styles.storageErrorText}>{recipeLinkError}</Text>}
         {!!bookmarkError && <Text style={styles.storageErrorText}>{bookmarkError}</Text>}
 
-        <TextInput value={search} onChangeText={setSearch}
-          placeholder="Search malva pudding, spinach..."
-          placeholderTextColor="#95837B" style={styles.search}
-          accessibilityLabel="Search recipes" />
-
-        <Text style={styles.section}>Explore categories</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {CATEGORIES.map(item => (
-            <Pressable key={item} onPress={() => setCategory(item)}
-              style={[styles.chip, category === item && styles.chipSelected]}>
-              <Text style={[styles.chipText, category === item && styles.chipTextSelected]}>{item}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        <View style={styles.aiCard}>
-          <Text style={styles.aiTitle}>✨ Your kitchen companion</Text>
-          <Text style={styles.aiDescription}>Missing an ingredient? Open a recipe and tap “What can I use instead?” under Ingredients.</Text>
-        </View>
-
         <View style={styles.sectionRow}>
-          <Text style={styles.section}>Discover recipes</Text>
-          <Text style={styles.count}>{results.length} recipes</Text>
+          <Text style={styles.section}>{followingOnly ? 'From cooks you follow' : 'From our community'}</Text>
+          {results.length > 0 && <Text style={styles.count}>{results.length} {results.length === 1 ? 'recipe' : 'recipes'}</Text>}
         </View>
 
-        {results.length === 0 && (
+        {results.length === 0 && !loadingCommunity && !communityError && (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No recipes found</Text>
-            <Text style={styles.muted}>Try another dish or category.</Text>
-            <Pressable onPress={() => { setSearch(''); setCategory('All'); }}>
-              <Text style={styles.reset}>Clear search</Text>
-            </Pressable>
+            {allRecipes.length === 0 && !followingOnly && !search.trim() && category === 'All' ? <>
+              <Text style={styles.emptyEyebrow}>THERE’S ROOM AT THE TABLE</Text>
+              <Text style={styles.emptyTitle}>Every great recipe{ '\n' }starts somewhere.</Text>
+              <Text style={styles.emptyDescription}>Share yours first and help fill our community cookbook.</Text>
+              <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={startPublishing}>
+                <Text style={styles.primaryText}>Share a recipe →</Text>
+              </Pressable>
+            </> : <>
+              <Text style={styles.emptyTitle}>{followingOnly ? 'Something good is on its way.' : 'No recipes found'}</Text>
+              <Text style={styles.emptyDescription}>{followingOnly ? 'Recipes from the cooks you follow will appear here.' : 'Try another dish or category.'}</Text>
+              <Pressable accessibilityRole="button" style={styles.clearButton} onPress={() => { setSearch(''); setCategory('All'); setFollowingOnly(false); }}>
+                <Text style={styles.reset}>{followingOnly ? 'Explore community recipes' : 'Clear search'}</Text>
+              </Pressable>
+            </>}
           </View>
         )}
 
-        <View style={styles.grid}>
-          {results.map(({ recipe, versions }) => (
+        </>}
+        renderItem={({ item: { recipe, versions } }) => (
             <View style={styles.card} key={recipe.id}>
               <Pressable
                 onPress={() => recipe.photoUri ? setViewingPhoto(recipe.photoUri) : openRecipe(recipe)}
@@ -453,22 +454,46 @@ export default function RecipeSpotHome() {
                     : <Text style={styles.foodEmoji}>{recipe.emoji}</Text>}
                 </View>
               </Pressable>
-              <Pressable onPress={() => openRecipe(recipe)} accessibilityRole="button" accessibilityLabel={'Open recipe ' + (versions.length > 1 ? getDishName(recipe) : recipe.name)}>
-                <View style={styles.cardInner}>
+              <View style={styles.cardInner}>
+                <Pressable onPress={() => openRecipe(recipe)} accessibilityRole="button" accessibilityLabel={'Open recipe ' + (versions.length > 1 ? getDishName(recipe) : recipe.name)}>
                   <Text style={styles.recipeTitle} numberOfLines={2}>{versions.length > 1 ? getDishName(recipe) : recipe.name}</Text>
-                  <Text style={styles.byline}>{versions.length > 1 ? `${versions.length} versions` : `by ${recipe.author}`}</Text>
+                </Pressable>
+                  {versions.length > 1 && <Text style={styles.byline}>{versions.length} versions</Text>}
+                  {'ownerId' in recipe && typeof recipe.ownerId === 'string' ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`View cook profile for ${recipe.author}`}
+                      style={styles.authorLink} onPress={() => openCook(recipe.ownerId as string, recipe.author)}>
+                      <Text style={styles.authorName}>by {recipe.author} ›</Text>
+                    </Pressable>
+                  ) : <Text style={styles.byline}>by {recipe.author}</Text>}
                   <Text style={styles.time}>⏱ {recipe.minutes} min</Text>
-                </View>
-              </Pressable>
+              </View>
               <Pressable onPress={() => toggleSaved(recipe.id)} style={styles.heart}
                 accessibilityLabel={saved.includes(recipe.id) ? 'Unsave recipe' : 'Save recipe'}>
                 <Text style={styles.heartText}>{saved.includes(recipe.id) ? '♥' : '♡'}</Text>
               </Pressable>
             </View>
-          ))}
-        </View>
-        <Text style={styles.disclaimer}>Community recipes are shared by cooks. Demo recipes are for testing and may not be fully verified.</Text>
-      </ScrollView>
+          )}
+        ListFooterComponent={<>
+        {loadingCommunity && <Text accessibilityLiveRegion="polite" style={styles.byline}>Loading recipes…</Text>}
+        {hasMoreCommunity && <Pressable accessibilityRole="button" disabled={loadingCommunity}
+          style={styles.secondaryButton} onPress={() => void loadMoreCommunity()}>
+          <Text style={styles.secondaryText}>{loadingCommunity ? 'Loading…' : 'Load more recipes'}</Text>
+        </Pressable>}
+        {(search.trim() || followingOnly) && hasMoreCommunity && <Text style={styles.byline}>Filters apply to loaded recipes. Load more to search older posts.</Text>}
+        <Pressable accessibilityRole="button" style={styles.assistantShortcut} onPress={() => router.push('/assistant')}>
+          <View style={styles.assistantStar}><Text accessible={false} style={styles.assistantStarText}>✦</Text></View>
+          <View style={styles.assistantCopy}>
+            <Text style={styles.aiTitle}>A little help in the kitchen?</Text>
+            <Text style={styles.aiDescription}>Ask your kitchen assistant</Text>
+          </View>
+          <Text accessible={false} style={styles.assistantArrow}>→</Text>
+        </Pressable>
+        <Text style={styles.disclaimer}>Community recipes are shared by cooks. Check ingredients, allergens and cooking guidance before preparing food.</Text>
+        <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => router.push('/about')}>
+          <Text style={styles.backText}>Privacy, terms & support</Text>
+        </Pressable>
+        </>}
+      />
 
       <Modal visible={cookbookOpen} animationType="slide" onRequestClose={() => setCookbookOpen(false)}>
         <MyCookbook
@@ -476,7 +501,7 @@ export default function RecipeSpotHome() {
           bookmarkStatus={bookmarkLoading ? 'Syncing saved recipes…' : bookmarkError || bookmarkNotice}
           onImport={cloudCookbook && !bookmarkLoading && importable.length ? () => { void updateBookmarks(); } : undefined}
           onRetry={signedInUserId && bookmarkError ? () => setBookmarkRefresh(version => version + 1) : undefined}
-          myRecipes={community.filter(item => item.ownerId === signedInUserId).concat(published)}
+          myRecipes={[...community.filter(item => item.ownerId === signedInUserId), ...published]}
           savedIds={saved}
           onClose={() => setCookbookOpen(false)}
           onOpen={recipe => {
@@ -489,10 +514,19 @@ export default function RecipeSpotHome() {
       </Modal>
 
       <Modal visible={publishing} animationType="slide" onRequestClose={() => setPublishing(false)}>
-        <PublishRecipeForm onClose={() => setPublishing(false)} onPublish={handlePublish} />
+        {publishing && <PublishRecipeForm
+          sourceRecipe={versionSource ?? undefined}
+          defaultAuthor={cookName}
+          onClose={() => setPublishing(false)} onPublish={handlePublish}
+          onPublished={recipe => { setPublishing(false); setSelected(recipe); setStep(null); }}
+          signedIn={signedIn}
+          onDraftSaved={() => { setPublishing(false); router.push('/drafts'); }}
+          onSignIn={() => { setPublishing(false); router.push('/profile'); }}
+          onReviewRecipes={() => { setPublishing(false); router.push('/profile'); }}
+        />}
       </Modal>
 
-      <Modal visible={selected !== null && cook === null} animationType="slide" onRequestClose={closeRecipe}>
+      <Modal visible={selected !== null} animationType="slide" onRequestClose={closeRecipe}>
         {selected && (
           <SafeAreaView style={styles.root}>
             <ScrollView contentContainerStyle={styles.page}>
@@ -530,12 +564,14 @@ export default function RecipeSpotHome() {
               )}
               {selectedCook ? (
                 <Pressable accessibilityRole="button" accessibilityLabel={`View cook profile for ${selected.author}`}
-                  style={styles.backButton} onPress={() => setCook(selectedCook)}>
+                  style={styles.backButton} onPress={() => openCook(selectedCook.ownerId, selected.author)}>
                   <Text style={styles.backText}>Recipe shared by {selected.author} ›</Text>
                 </Pressable>
               ) : <Text style={styles.byline}>Recipe shared by {selected.author}</Text>}
               <Text style={styles.byline}>{selected.minutes} min · {selected.servings} servings</Text>
               <Text style={styles.detailDescription}>{selected.description}</Text>
+              {selectedCook && signedIn && selectedCook.ownerId !== signedInUserId &&
+                <ReportContent key={'report-' + selected.id} recipeId={selected.id} />}
               {!published.some(recipe => recipe.id === selected.id) &&
                 !(selectedCook !== null && selectedCook.ownerId === signedInUserId) && (
                   <RecipeVersions key={selected.id} recipeName={selected.name} onCreate={() => {
@@ -544,6 +580,7 @@ export default function RecipeSpotHome() {
                       router.push('/profile');
                       return;
                     }
+                    setVersionSource(selected);
                     closeRecipe();
                     setPublishing(true);
                   }} />
@@ -586,54 +623,9 @@ export default function RecipeSpotHome() {
                       <Text style={styles.primaryText}>{step === selected.steps.length-1 ? 'Finish' : 'Next →'}</Text>
                     </Pressable>
                   </View>
-                  <Text style={styles.disclaimer}>Prototype instructions only. Use a fully tested recipe before cooking.</Text>
+                  <Text style={styles.disclaimer}>Check ingredient labels for allergens and follow appropriate food handling and cooking guidance.</Text>
                 </View>
               )}
-            </ScrollView>
-          </SafeAreaView>
-        )}
-      </Modal>
-      <Modal visible={cook !== null} animationType="slide" onRequestClose={() => setCook(null)}>
-        {cook && (
-          <SafeAreaView style={styles.root}>
-            <ScrollView contentContainerStyle={styles.page}>
-              <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => setCook(null)}>
-                <Text style={styles.backText}>‹ Back to recipe</Text>
-              </Pressable>
-              <Text style={styles.detailTitle}>{cook.author}</Text>
-              {cook.ownerId !== signedInUserId && (
-                <Pressable accessibilityRole="button" style={styles.primaryButton}
-                  disabled={followBusy || (signedIn && follows?.userId !== signedInUserId)}
-                  onPress={() => {
-                    if (signedIn) void toggleFollow(cook.ownerId);
-                    else { setCook(null); closeRecipe(); router.push('/profile'); }
-                  }}>
-                  <Text style={styles.primaryText}>
-                    {signedIn ? (followingIds.includes(cook.ownerId) ? 'Unfollow' : 'Follow') : 'Sign in to follow'}
-                  </Text>
-                </Pressable>
-              )}
-              {cook.ownerId !== signedInUserId && (
-                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => {
-                  setCook(null);
-                  closeRecipe();
-                  if (signedIn) router.push({ pathname: '/social', params: { cookId: cook.ownerId, name: cook.author } });
-                  else router.push('/profile');
-                }}>
-                  <Text style={styles.secondaryText}>{signedIn ? 'Message' : 'Sign in to message'}</Text>
-                </Pressable>
-              )}
-              {!!followError && <Text style={styles.storageErrorText}>{followError}</Text>}
-              <Text style={styles.section}>Published recipes</Text>
-              {!!cookError && <Text style={styles.storageErrorText}>{cookError}</Text>}
-              {!cookRecipes && !cookError && <Text style={styles.byline}>Loading recipes…</Text>}
-              {(cookRecipes ?? [cook]).map(recipe => (
-                <Pressable key={recipe.id} accessibilityRole="button" style={styles.backButton}
-                  onPress={() => { setCook(null); openRecipe(recipe); }}>
-                  <Text style={styles.backText}>{recipe.name} ›</Text>
-                  <Text style={styles.byline}>{recipe.minutes} min</Text>
-                </Pressable>
-              ))}
             </ScrollView>
           </SafeAreaView>
         )}
@@ -646,39 +638,60 @@ export default function RecipeSpotHome() {
 const C = {background:'#FFF9F5',ink:'#372A25',accent:'#875244',muted:'#8C7870',line:'#EDE1DA',surface:'#FFFFFF'};
 const styles = StyleSheet.create({
   root:{flex:1,backgroundColor:C.background},
-  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:65},
-  header:{flexDirection:'row',alignItems:'center',gap:13,marginBottom:32},
+  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:65,width:'100%',maxWidth:760,alignSelf:'center'},
+  header:{flexDirection:'row',alignItems:'center',gap:10,marginBottom:25},
+  brandIcon:{width:38,height:38,borderRadius:13},
   brandArea:{flex:1},
-  brand:{fontSize:23,fontWeight:'800',color:C.accent},
-  tagline:{fontSize:11,color:C.muted,marginTop:3},
-  avatarShortcut:{width:52,height:52,borderRadius:26,overflow:'hidden',backgroundColor:'#F1E7E0',borderColor:'#875244',borderWidth:2,alignItems:'center',justifyContent:'center'},
+  brand:{fontSize:17,fontWeight:'800',color:C.accent,letterSpacing:-0.4},
+  tagline:{fontSize:10,color:C.muted,marginTop:3,lineHeight:14},
+  inboxButton:{minHeight:44,justifyContent:'center',paddingHorizontal:7},
+  inboxText:{color:C.accent,fontSize:12,fontWeight:'700'},
+  avatarShortcut:{width:42,height:42,borderRadius:21,overflow:'hidden',backgroundColor:'#F1E7E0',borderColor:'#E3CFC1',borderWidth:1,alignItems:'center',justifyContent:'center'},
   avatarImage:{width:'100%',height:'100%'},
-  avatarFallback:{fontSize:26,color:'#875244'},
-  eyebrow:{color:C.accent,fontSize:11,fontWeight:'800',letterSpacing:1.1,marginBottom:9},
-  hero:{fontSize:31,fontWeight:'800',lineHeight:37,color:C.ink,marginBottom:9},
+  avatarFallback:{fontSize:13,fontWeight:'800',color:'#875244'},
+  welcomeCard:{flexDirection:'row',alignItems:'center',gap:10,backgroundColor:'#FFF0E0',borderRadius:24,padding:20,marginBottom:22},
+  welcomeCopy:{flex:1},
+  heroPot:{alignSelf:'center',paddingTop:12},
+  eyebrow:{color:C.accent,fontSize:9,fontWeight:'800',letterSpacing:1.1,marginBottom:10},
+  hero:{fontSize:30,fontWeight:'800',lineHeight:36,color:C.ink,letterSpacing:-1,marginBottom:10},
+  heroDescription:{color:'#80675D',fontSize:12,lineHeight:19,maxWidth:245},
   muted:{color:C.muted,fontSize:14,lineHeight:21,marginBottom:22},
-  search:{backgroundColor:C.surface,borderColor:C.line,borderWidth:1,borderRadius:15,padding:16,fontSize:14,color:C.ink,marginBottom:26},
+  searchBox:{flexDirection:'row',alignItems:'center',backgroundColor:C.surface,borderColor:'#E5D5CA',borderWidth:1,borderRadius:17,marginBottom:15,paddingHorizontal:15,gap:10},
+  searchIcon:{fontSize:29,lineHeight:34,color:C.accent},
+  search:{flex:1,paddingVertical:16,minHeight:54,fontSize:14,color:C.ink},
   section:{fontSize:19,fontWeight:'800',color:C.ink,marginBottom:14},
-  chips:{gap:8,paddingBottom:2,marginBottom:27},
-  chip:{backgroundColor:'#F1E7E0',paddingVertical:10,paddingHorizontal:17,borderRadius:30},
+  chips:{gap:8,paddingBottom:2,marginBottom:18},
+  chip:{backgroundColor:'#F1E7E0',paddingVertical:12,paddingHorizontal:17,borderRadius:30,minHeight:44,justifyContent:'center'},
   chipSelected:{backgroundColor:C.accent},
   chipText:{color:'#765D51',fontWeight:'600',fontSize:13},
   chipTextSelected:{color:'white'},
-  aiCard:{padding:20,borderRadius:18,backgroundColor:'#F5E6DE',marginBottom:30},
-  aiTitle:{fontSize:17,fontWeight:'800',color:'#774739',marginBottom:8},
-  aiDescription:{color:'#80675D',lineHeight:20,fontSize:13},
-  sectionRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between'},
+  assistantShortcut:{flexDirection:'row',alignItems:'center',gap:12,padding:16,borderRadius:19,backgroundColor:'#EEF1E8',marginTop:22,marginBottom:8,borderWidth:1,borderColor:'#E0E5D5'},
+  assistantStar:{width:38,height:38,borderRadius:19,backgroundColor:'#E0E7D6',alignItems:'center',justifyContent:'center'},
+  assistantStarText:{color:'#627C52',fontSize:23},
+  assistantCopy:{flex:1},
+  assistantArrow:{color:'#627C52',fontSize:22},
+  aiTitle:{fontSize:13,fontWeight:'800',color:'#43583B',marginBottom:4},
+  aiDescription:{color:'#65765B',lineHeight:18,fontSize:12},
+  feedTabs:{flexDirection:'row',gap:24,borderBottomWidth:1,borderColor:C.line,marginBottom:22},
+  feedTab:{minHeight:46,justifyContent:'center',paddingHorizontal:2,borderBottomWidth:3,borderBottomColor:'transparent'},
+  feedTabSelected:{borderBottomColor:C.accent},
+  feedTabText:{color:C.muted,fontSize:14,fontWeight:'600'},
+  feedTabTextSelected:{color:C.accent,fontWeight:'800'},
+  sectionRow:{flexDirection:'row',alignItems:'baseline',justifyContent:'space-between',gap:10},
   count:{color:C.muted,fontSize:12},
-  grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
+  grid:{justifyContent:'space-between'},
   card:{width:'48%',backgroundColor:C.surface,borderRadius:16,borderColor:C.line,borderWidth:1,overflow:'hidden',marginBottom:15},
   imagePlaceholder:{height:128,justifyContent:'center',alignItems:'center'},
   foodEmoji:{fontSize:57},
   thumbnail:{width:'100%',height:'100%'},
   detailPhoto:{width:'100%',height:'100%'},
   photoTapHint:{fontSize:12,color:'#875244',marginBottom:12,textAlign:'center'},
-  publishHomeButton:{backgroundColor:'#875244',paddingVertical:13,paddingHorizontal:16,borderRadius:14,alignItems:'center',marginBottom:21},
+  quickActions:{flexDirection:'row',gap:10,marginBottom:18},
+  draftsShortcut:{paddingVertical:12,minHeight:44,marginTop:-12,marginBottom:10},
+  draftsShortcutText:{color:'#875244',fontWeight:'700',fontSize:12},
+  publishHomeButton:{flex:1.25,backgroundColor:'#875244',paddingVertical:15,paddingHorizontal:10,borderRadius:15,alignItems:'center',justifyContent:'center',minHeight:50},
   publishHomeText:{fontWeight:'800',fontSize:14,color:'#FFFFFF'},
-  cookbookButton:{backgroundColor:'#F1E7E0',paddingVertical:13,paddingHorizontal:14,borderRadius:14,alignItems:'center',marginBottom:19},
+  cookbookButton:{flex:1,backgroundColor:'#F1E7E0',paddingVertical:15,paddingHorizontal:8,borderRadius:15,alignItems:'center',justifyContent:'center',minHeight:50},
   cookbookButtonText:{fontWeight:'800',fontSize:13,color:'#875244'},
   disabledButton:{opacity:0.6},
   storageMessage:{padding:12,backgroundColor:'#FCEBE7',borderRadius:12,marginBottom:15},
@@ -688,11 +701,16 @@ const styles = StyleSheet.create({
   cardInner:{padding:12,paddingBottom:15},
   recipeTitle:{fontSize:14,color:C.ink,fontWeight:'800',minHeight:36},
   byline:{color:C.muted,fontSize:12,marginTop:5},
+  authorLink:{paddingVertical:10,minHeight:40,justifyContent:'center'},
+  authorName:{color:C.accent,fontSize:12,fontWeight:'700'},
   time:{color:C.accent,fontSize:11,fontWeight:'700',marginTop:11},
   heart:{position:'absolute',right:8,top:8,backgroundColor:'rgba(255,255,255,.92)',borderRadius:50,width:34,height:34,alignItems:'center',justifyContent:'center'},
   heartText:{fontSize:23,color:C.accent},
-  empty:{padding:24,backgroundColor:C.surface,borderRadius:14,alignItems:'center',marginBottom:20},
-  emptyTitle:{fontWeight:'700',fontSize:17,color:C.ink},
+  empty:{padding:26,backgroundColor:C.surface,borderRadius:22,alignItems:'center',marginBottom:8,borderWidth:1,borderColor:C.line},
+  emptyEyebrow:{color:'#627C52',fontSize:9,fontWeight:'800',letterSpacing:1.5,marginBottom:13,textAlign:'center'},
+  emptyTitle:{fontWeight:'800',fontSize:23,lineHeight:30,letterSpacing:-0.6,color:C.ink,textAlign:'center'},
+  emptyDescription:{color:C.muted,fontSize:13,lineHeight:21,textAlign:'center',marginTop:10,maxWidth:280},
+  clearButton:{minHeight:44,justifyContent:'center',marginTop:10},
   reset:{color:C.accent,fontWeight:'800'},
   disclaimer:{marginTop:16,color:C.muted,fontSize:11,lineHeight:16},
   backButton:{marginBottom:18},
