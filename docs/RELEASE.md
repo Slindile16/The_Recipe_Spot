@@ -6,7 +6,7 @@ The December release changes are implemented locally. Do not ship the updated cl
 
 Use only the dedicated Recipe Spot Supabase project configured in `.env.local`. An authenticated Supabase CLI or connected Supabase plugin is required. A publishable app key cannot apply migrations or deploy functions.
 
-1. Back up the project. On staging first, run `supabase/migrations/20261218000000_release_safety.sql` after the existing setup/migrations. Existing projects must not rerun the original table-creation scripts. Never apply `setup_community_recipes.sql` to the active `user_id` schema.
+1. Back up the project. On staging first, run `supabase/migrations/20261218000000_release_safety.sql` after the existing setup/migrations. Existing projects must not rerun the original table-creation scripts. Use the active `user_id` recipe schema; the incompatible legacy setup has been removed.
 2. Deploy these functions using the actual project reference:
 
    ```sh

@@ -53,7 +53,7 @@ AI features are optional for local exploration. Deploy the required functions fr
 - `src/lib/`: Supabase access, cloud bookmarks and device storage.
 - `supabase/`: SQL setup, migrations and Edge Functions.
 
-The active recipe schema is `supabase/setup_recipes.sql` (`user_id` ownership), together with `setup_profiles.sql` and the subsequent migrations. `setup_community_recipes.sql` is an older, incompatible alternative, not an additional migration; do not apply both recipe setup files.
+The active recipe schema is `supabase/setup_recipes.sql` (`user_id` ownership), together with `setup_profiles.sql` and the subsequent migrations. The incompatible legacy recipe setup and unused Expo starter/reset files have been removed.
 
 ## Recipe versions and storage
 
