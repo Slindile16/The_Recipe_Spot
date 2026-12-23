@@ -45,7 +45,7 @@ try {
     grant select,insert,delete on storage.objects to anon,authenticated;
     alter default privileges in schema public grant usage,select on sequences to authenticated;
   `);
-  for (const file of ['supabase/setup_profiles.sql', 'supabase/setup_recipes.sql']) await db.exec(await readFile(file, 'utf8'));
+
   for (const file of (await readdir('supabase/migrations')).filter(file => file.endsWith('.sql')).sort()) {
     await db.exec(await readFile(path.join('supabase/migrations', file), 'utf8'));
   }

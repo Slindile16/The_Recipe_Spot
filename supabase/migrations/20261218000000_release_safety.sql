@@ -1,5 +1,9 @@
 begin;
 
+-- Restrict direct access to follow relationships.
+revoke all on public.cook_follows from public, anon, authenticated;
+grant select, insert, delete on public.cook_follows to authenticated;
+
 -- A block is private to the blocker. Enforcement applies in both directions.
 create table public.cook_blocks (
   blocker_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
